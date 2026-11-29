@@ -2598,3 +2598,126 @@ reenvía; soltar otro archivo distinto → lo usa una vez. Con
 proveedor Anthropic la lupa no está (ni investiga). La nube
 sigue en su sitio (también en esquina, si la isla vive ahí) y
 los subtítulos de voz cuelgan bajo la isla sin solaparse.
+
+**Lupa VERIFICADA en vivo 2026-11-29 (JC: «funciono»):** tras
+reiniciar la API con el `searchWeb` de Bing corregido, «quien es
+elon musk» con la lupa responde con fuentes.
+
+**Contexto de archivo VERIFICADO en vivo 2026-11-29 (COMPLETO,
+3 partes):** (1) archivo B → «verde menta», citando el archivo,
+con «ollama-local · qwen3:8b»; (2) archivo distinto C → código
+**7713** (solo el código, sin mencionar a Marta); (3) segundo
+mensaje sin soltar nada → «No tengo información disponible…»:
+el contexto NO se reenvía, se usa una sola vez. **Sesión 4 de
+la Fase 7 CERRADA.** Archivos de prueba A/B/C borrados del
+Escritorio.
+
+## §32 — Fase 7, sesión 5: voz unificada + pill retargeteada (2026-11-29)
+
+Sesión 4 VERIFICADA en vivo 2026-11-29 (contexto de archivo
+COMPLETO: B → «verde menta»; C → 7713; segundo mensaje ya no
+sabe la responsable Marta).
+
+**1. Micrófono según proveedor (`PromptView`,
+`IslandViewContent.swift`).** El botón del micrófono de la fila
+de entrada ramifica por proveedor:
+- Con JESLY: ciclo completo de `VoiceTalker` (grabar 16 kHz →
+  `POST /v1/voice/transcribe` → chat por JESLY → `POST
+  /v1/voice/synthesize` → reproducir), espejo de
+  `JeslyChatView.micTapped`/`micButton` — mismo botón (24 pt,
+  `mic.fill`; grabando: fondo hueso + icono oscuro; pensando:
+  spinner; hablando: `stop.fill` para interrumpir), misma línea
+  de estado (`jeslyVoiceStatusText`: "Escuchando… toca el
+  micrófono para terminar." / "Pensando…" / "Hablando… toca ■
+  para interrumpir." / error) y misma guarda `jeslyAnswering`
+  contra el doble toque. El intercambio de voz va al historial
+  del chat NATIVO (`state.chatHistory`: usuario = lo oído,
+  asistente = la respuesta), no al del chat separado; sin modelo
+  en la respuesta (el talker solo guarda el texto), como en la
+  vista separada. Solo se añade si se oyó algo y hubo respuesta
+  (misma guarda que `JeslyChatStore.appendVoiceExchange`).
+- Con otro proveedor: el dictado nativo de siempre, VERBATIM en
+  el `else` (mismo botón 18 pt, mismo color rojo al grabar,
+  mismo menú de idioma con clic derecho, mismo `onChange` del
+  transcript). Ni una línea de su camino se tocó.
+- El chip «Oye JESLY · \<estado\>» (demonio de escucha) se
+  muestra junto al chip de proveedor SOLO con JESLY — porte
+  verbatim del chip de `JeslyChatView` (punto hueso cuando
+  escucha, gris cuando no, + `WakeStatus.displayText`:
+  "Escuchando «Oye JESLY»" / "Te escuchó — pensando…" /
+  "Escucha en pausa"). El sondeo cada 5 s ya arranca en
+  `AppDelegate`; la vista solo lo observa
+  (`@ObservedObject voice`, `talker` aparte como en la vista
+  separada). Demonio caído = "Escucha en pausa", nunca un error.
+- Sin API: el error llega por `VoiceTalker.phase == .error` a la
+  línea de estado (como en la vista separada); nunca `showError`
+  (0 hits en los archivos de voz). El ciclo no se reescribió:
+  `VoiceTalker.swift` sin tocar.
+
+**2. Proveedor del talker (`JeslyVoiceStore.swift`).**
+`prepareTalker(provider:)` nueva: el chat unificado pasa
+`AppState.jeslyChatProvider` (nil = Automático). Hacía falta:
+los dos proveedores leen la MISMA clave
+(`com.jesly.island.chatProvider`) pero son valores en memoria
+distintos — `JeslyChatStore.selectedProvider` quedaría viejo si
+el selector nativo cambió el proveedor. `prepareTalker()` sin
+parámetros se queda tal cual (la vista separada la sigue
+usando).
+
+**3. Pill `jesly_chat` retargeteada.** La definición en
+`PillCatalog.swift` NO cambia (id/nombre/color/categoría no
+codifican el destino). Cambian los DOS sitios donde se resuelve
+(`IslandViewContent.swift`): `openAgentTarget` (tarea de la
+pill) y el botón "Chat with JESLY" de la tarjeta — los dos
+llaman ahora a `switchChatProvider(.jesly)`, que pone el
+proveedor y abre `.prompt`, como las demás pills de chat (con su
+pop y emote de siempre). La tarjeta sigue diciendo "Ready · no
+setup needed" (`statusLabel`, sin cambio: sigue sin pedir
+clave) y Ajustes → Active pills no cambia (la guarda de
+`pillRow` sigue vigente). La vista vieja `.jeslyChat`,
+`JeslyChatView` y `JeslyChatStore` se QUEDAN funcionando: el
+caso del router (`IslandViewContent.swift:16`), el layout 330 y
+el `isTall` no se tocaron (grep: 0 destinos `view =
+.jeslyChat` restantes). Su retirada es la sesión 6.
+
+**Sin tocar:** `JeslyAPIClient.swift` (la base local sigue con
+el bug del multipart; remoto: `e495700`), demás proveedores,
+`LocalChat`, propuestas/tarjeta de sesión, guarda de hooks,
+Ajustes → JESLY, workflows/habilidades/recordatorios, servidor.
+
+**Verificación sin compilar:** balance 0 en los 2 archivos
+(escáner Swift-aware; el `()` +4 de `IslandViewContent.swift`
+es artefacto preexistente del escáner con interpolaciones —
+idéntico en la base upstream); `switch` sobre
+`VoiceTalker.Phase` exhaustivos (estado y ayuda cubren los 5
+casos; el botón usa `default:` como `JeslyChatView`); la rama
+JESLY del micrófono y el chip "Oye JESLY" solo existen con
+`state.chatProvider == .jesly` (grep); el dictado nativo está
+verbatim en el `else`. No se afirma que compila: solo la Mac
+lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).**
+```bash
+cd ~/Downloads/jesly-island
+git stash
+git pull
+cd NotchBuddy && xcodegen && open NotchBuddy.xcodeproj
+# En Xcode: Shift+Cmd+K, Cmd+B (BUILD SUCCEEDED), Cmd+R
+```
+Con proveedor JESLY: junto al chip de proveedor se ve «Oye
+JESLY · Escucha en pausa» (o «Escuchando «Oye JESLY»» si el
+demonio corre). Tocar el micrófono → fondo hueso + "Escuchando…
+toca el micrófono para terminar."; hablar y tocarlo otra vez →
+"Pensando…" y luego la respuesta SE OYE y queda en el historial
+del chat nativo (lo oído como mensaje propio, la respuesta
+debajo, sin línea de modelo — como en el chat separado).
+Mientras habla, tocar el ■ la interrumpe. Con el demonio
+apagado el chip dice "Escucha en pausa" y el micrófono manual
+sigue funcionando (la API sí está arriba). Con proveedor
+Anthropic: el micrófono es el dictado de siempre (escribe en el
+campo, menú de idioma con clic derecho, sin chip "Oye JESLY" y
+sin línea de estado de voz). Tocar la pill JESLY Chat (isla o
+tarjeta "Chat with JESLY") → abre el chat NATIVO con el chip
+"JESLY · …", no la vista separada. La vista separada sigue
+existiendo (su retirada es la sesión 6).
+

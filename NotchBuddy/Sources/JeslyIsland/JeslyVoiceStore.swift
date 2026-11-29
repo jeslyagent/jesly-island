@@ -80,4 +80,14 @@ final class JeslyVoiceStore: ObservableObject {
     func prepareTalker() {
         talker.updateClient(JeslyAPIClient(), provider: JeslyChatStore.shared.selectedProvider)
     }
+
+    /// Variante para el chat unificado (Fase 7, sesión 5): el
+    /// proveedor elegido vive en `AppState.jeslyChatProvider`, no
+    /// en `JeslyChatStore.selectedProvider` — los dos leen la misma
+    /// clave (`com.jesly.island.chatProvider`) pero son valores en
+    /// memoria distintos, y el del store quedaría viejo si el
+    /// selector nativo cambió el proveedor. nil = Automático.
+    func prepareTalker(provider: String?) {
+        talker.updateClient(JeslyAPIClient(), provider: provider)
+    }
 }

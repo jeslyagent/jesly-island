@@ -311,9 +311,12 @@ struct OverviewView: View {
             TerminalTarget.activate(sessionBundleId: nil)
             #endif
         case "jesly_chat":
-            // JESLY (Fase 4, sesión 2): el chat propio, no el de
-            // Coucou — `ChatProvider(pillID:)` es nil para esta pill.
-            state.view = .jeslyChat
+            // JESLY (Fase 7, sesión 5): la pill abre el chat nativo
+            // con proveedor JESLY — `switchChatProvider` pone el
+            // proveedor y abre `.prompt`, como las demás pills de
+            // chat. La vista separada `.jeslyChat` se queda (su
+            // retirada es la sesión 6).
+            switchChatProvider(.jesly)
         default:
             // Non-integration real tasks
             if task.source == .n8n {
@@ -1388,6 +1391,18 @@ struct PromptView: View {
     @State private var showModelPicker = false
 
     @State private var dictation = MacDictation()
+
+    // Fase 7, sesión 5: voz unificada — el demonio "Oye JESLY"
+    // (voice) y el micrófono manual (talker), como en
+    // JeslyChatView. El talker se observa aparte: sus cambios de
+    // fase (grabando / pensando / hablando) no llegan a la vista
+    // solo con observar el store. `jeslyAnswering` es la guarda de
+    // `micTapped` de la vista separada: impide un segundo toque
+    // mientras la respuesta de voz está en vuelo.
+    @ObservedObject private var voice = JeslyVoiceStore.shared
+    @ObservedObject private var talker = JeslyVoiceStore.shared.talker
+    @State private var jeslyAnswering = false
+
     var body: some View {
         ZStack(alignment: .leading) {
             CardBackground(wash: .indigo)
@@ -1470,6 +1485,28 @@ struct PromptView: View {
                         ModelPickerView(state: state, isPresented: $showModelPicker)
                             .frame(width: 300)
                     }
+                    // Fase 7, sesión 5: indicador del demonio "Oye
+                    // JESLY", solo con proveedor JESLY — mismo chip
+                    // que en JeslyChatView (punto hueso cuando
+                    // escucha, gris cuando no, + texto del estado).
+                    // El sondeo ya arranca en AppDelegate.
+                    if state.chatProvider == .jesly {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(Color(hex: voice.wakeStatus.listening ? "#E8E0D0" : "#6B7079"))
+                                .frame(width: 5, height: 5)
+                            Text("Oye JESLY")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundColor(Color(hex: "#7B8089"))
+                            Text(voice.wakeStatus.displayText)
+                                .font(.system(size: 10.5))
+                                .foregroundColor(Color(hex: "#5C6370"))
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.06))
+                        .clipShape(Capsule())
+                    }
                 }
                 .padding(.horizontal, 10)
 
@@ -1515,6 +1552,18 @@ struct PromptView: View {
                         .padding(.horizontal, 10)
                 }
 
+                // Fase 7, sesión 5: estado del modo voz manual con
+                // JESLY (como en JeslyChatView): grabando, pensando,
+                // hablando o error. Solo con JESLY; con otro
+                // proveedor el micrófono es el dictado nativo y no
+                // hay estado que mostrar.
+                if state.chatProvider == .jesly && talker.phase != .idle {
+                    Text(jeslyVoiceStatusText)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color(hex: "#8E939C"))
+                        .padding(.horizontal, 10)
+                }
+
                 HStack(spacing: 8) {
                     TextField(state.chatProvider == .jesly && state.jeslyResearchMode ? "Investiga en la web…" : (state.chatHistory.isEmpty ? String(localized: "Ask me anything…") : String(localized: "Continue…")), text: $text)
                         .textFieldStyle(.plain)
@@ -1550,24 +1599,54 @@ struct PromptView: View {
                         .help(state.jeslyResearchMode ? "Investigando en la web: toca para volver al chat" : "Investigar en la web (con fuentes)")
                     }
 
-                    // Dictate instead of typing (on-device speech recognition when available)
-                    Button {
-                        Task {
-                            if dictation.isRecording { text = await dictation.finish() }
-                            else { await dictation.start(from: text) }
-                        }
-                    } label: {
-                        Image(systemName: dictation.isRecording ? "mic.fill" : "mic")
+                    // Fase 7, sesión 5: micrófono según proveedor.
+                    // Con JESLY, ciclo completo de voz (VoiceTalker:
+                    // grabar → transcribir → chat → hablar, con
+                    // interrupción), como en JeslyChatView. Con otro
+                    // proveedor, el dictado nativo de siempre, sin
+                    // tocar su camino (ni su menú de idioma).
+                    if state.chatProvider == .jesly {
+                        Button(action: jeslyMicTapped) {
+                            Group {
+                                switch talker.phase {
+                                case .thinking:
+                                    ProgressView().controlSize(.small)
+                                case .speaking:
+                                    Image(systemName: "stop.fill")
+                                default:
+                                    Image(systemName: "mic.fill")
+                                }
+                            }
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(dictation.isRecording ? Color(hex: "#F4505E") : Color(hex: "#8E939C"))
-                            .frame(width: 18, height: 18)
+                            .foregroundColor(micIsRecording ? Color(hex: "#0B0C0E") : Color(hex: "#8E939C"))
+                            .frame(width: 24, height: 24)
+                            .background(micIsRecording ? Color(hex: "#E8E0D0") : Color.clear)
+                            .clipShape(Circle())
                             .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(dictation.isRecording ? String(localized: "Stop dictation") : String(localized: "Dictate (right-click to choose the language)"))
-                    .contextMenu { DictationLanguageMenu(dictation: dictation) }
-                    .onChange(of: dictation.transcript) { _, _ in
-                        if dictation.isRecording { text = dictation.text }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(jeslyAnswering || talker.phase == .thinking)
+                        .help(jeslyMicHelp)
+                    } else {
+                        // Dictate instead of typing (on-device speech recognition when available)
+                        Button {
+                            Task {
+                                if dictation.isRecording { text = await dictation.finish() }
+                                else { await dictation.start(from: text) }
+                            }
+                        } label: {
+                            Image(systemName: dictation.isRecording ? "mic.fill" : "mic")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(dictation.isRecording ? Color(hex: "#F4505E") : Color(hex: "#8E939C"))
+                                .frame(width: 18, height: 18)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(dictation.isRecording ? String(localized: "Stop dictation") : String(localized: "Dictate (right-click to choose the language)"))
+                        .contextMenu { DictationLanguageMenu(dictation: dictation) }
+                        .onChange(of: dictation.transcript) { _, _ in
+                            if dictation.isRecording { text = dictation.text }
+                        }
                     }
 
                     Button(action: sendMessage) {
@@ -1630,6 +1709,65 @@ struct PromptView: View {
             state.chatHistory = []
             ClaudeService.shared.clearConversation()
             focused = true
+        }
+    }
+
+    // MARK: - Voz con JESLY (Fase 7, sesión 5)
+
+    private var micIsRecording: Bool {
+        if case .recording = talker.phase { return true }
+        return false
+    }
+
+    /// Texto del estado del modo voz, en español y sin jerga
+    /// (como `JeslyChatView.voiceStatusText`).
+    private var jeslyVoiceStatusText: String {
+        switch talker.phase {
+        case .recording: return "Escuchando… toca el micrófono para terminar."
+        case .thinking: return "Pensando…"
+        case .speaking: return "Hablando… toca ■ para interrumpir."
+        case .error(let message): return message
+        case .idle: return ""
+        }
+    }
+
+    private var jeslyMicHelp: String {
+        switch talker.phase {
+        case .recording: return "Terminar y enviar a JESLY"
+        case .speaking: return "Interrumpir a JESLY"
+        case .thinking: return "JESLY está pensando…"
+        case .error(let message): return message
+        case .idle: return "Hablar con JESLY"
+        }
+    }
+
+    /// Micrófono con JESLY: espejo de `JeslyChatView.micTapped`,
+    /// pero el intercambio de voz va al historial del chat nativo
+    /// (`state.chatHistory`), no al del chat separado. Sin modelo
+    /// en la respuesta (el talker solo guarda el texto), como en
+    /// la vista separada. El proveedor es el del chat unificado
+    /// (`AppState.jeslyChatProvider`), no el del store separado.
+    private func jeslyMicTapped() {
+        switch talker.phase {
+        case .idle, .error:
+            JeslyVoiceStore.shared.prepareTalker(provider: state.jeslyChatProvider)
+            talker.startListening()
+        case .recording:
+            jeslyAnswering = true
+            Task {
+                await talker.stopListeningAndAnswer()
+                jeslyAnswering = false
+                // Como `JeslyChatStore.appendVoiceExchange`: solo si
+                // se oyó algo y hubo respuesta.
+                if !talker.lastHeard.isEmpty, !talker.lastReply.isEmpty {
+                    state.chatHistory.append(ChatMessage(role: .user, content: talker.lastHeard))
+                    state.chatHistory.append(ChatMessage(role: .assistant, content: talker.lastReply))
+                }
+            }
+        case .thinking:
+            break
+        case .speaking:
+            talker.interrupt()
         }
     }
 
@@ -2307,11 +2445,13 @@ struct IntegrationCardView: View {
                         }
                         #endif
                     } else if task.id == "jesly_chat" {
-                        // JESLY (Fase 4, sesión 2): el chat propio. Sin
-                        // puerta de `isConfigured`: la API local acepta
-                        // sin clave, como la pill no pide ninguna.
+                        // JESLY (Fase 7, sesión 5): la pill abre el
+                        // chat nativo con proveedor JESLY. Sin
+                        // puerta de `isConfigured`: la API local
+                        // acepta sin clave, como la pill no pide
+                        // ninguna.
                         Button(String(format: String(localized: "Chat with %@"), "JESLY")) {
-                            appState.view = .jeslyChat
+                            switchChatProvider(.jesly)
                         }
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(Color(hex: task.color).opacity(0.85))

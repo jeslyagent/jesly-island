@@ -1825,3 +1825,72 @@ en el chat nativo; JC: "Funcion le di una imagen").
   sí lo usa una vez); con Anthropic la lupa no está. La nube sigue
   en su sitio (esquinas incluidas) y los subtítulos de voz cuelgan
   bajo la isla. Detalle en README-FASE2.md §31.
+- **Lupa VERIFICADA en vivo 2026-11-29 (JC: «funciono»):** tras
+  reiniciar la API con el `searchWeb` de Bing corregido, «quien es
+  elon musk» con la lupa responde con fuentes.
+- **Contexto de archivo VERIFICADO en vivo 2026-11-29 (COMPLETO,
+  3 partes):** (1) con JESLY y `prueba-contexto-B.txt` como
+  contexto, «¿cuál es el color del proyecto?» → «El color del
+  proyecto AVENCEX-7 es **verde menta**, según el contenido del
+  archivo `prueba-contexto-B.txt`», con «ollama-local · qwen3:8b»
+  debajo; (2) archivo distinto `prueba-contexto-C.txt`: «¿cuál es
+  el código del almacén? Dime solo el código.» → «El código del
+  almacén es **7713**.» (solo el código, sin mencionar a Marta);
+  (3) segundo mensaje sin soltar nada: «¿quién es la responsable
+  del almacén?» → «No tengo información disponible…» — el
+  contexto NO se reenvía. La respuesta genérica anterior («Los
+  colores existen en una gama infinita…») NO era de JESLY (sin
+  línea de proveedor debajo): vino del otro proveedor antes de
+  cambiar. **Sesión 4 de la Fase 7 CERRADA.** Archivos de prueba
+  A/B/C borrados del Escritorio.
+- **Hallazgo abierto (selector, 2026-11-29 17:18 AST):** el chip
+  JESLY desapareció del selector con Google (Gemini CLI) como
+  proveedor actual y reapareció al tocar Anthropic; el filtro de
+  `ModelPickerView` dice que JESLY siempre se muestra — causa no
+  establecida. Vigilar en la sesión 5.
+
+### Fase 7, sesión 5 — Voz unificada + pill retargeteada (2026-11-29)
+
+Sesión 4 VERIFICADA en vivo 2026-11-29 (contexto de archivo
+COMPLETO). Construida en local, sin push y sin compilar.
+
+- **Micrófono según proveedor** (`PromptView`,
+  `IslandViewContent.swift`): con JESLY, ciclo completo de
+  `VoiceTalker` (grabar 16 kHz → transcribir → chat → sintetizar
+  → reproducir, con interrupción), espejo de `JeslyChatView` —
+  mismo botón (24 pt, grabando hueso, pensando spinner, hablando
+  ■), misma línea de estado y misma guarda `jeslyAnswering`; el
+  intercambio va al historial del chat NATIVO (`state.chatHistory`,
+  sin línea de modelo, como en la vista separada), solo si se oyó
+  algo y hubo respuesta. Con otro proveedor, el dictado nativo
+  VERBATIM en el `else` (botón, color rojo, menú de idioma,
+  `onChange` — sin tocar). El chip «Oye JESLY · \<estado\>»
+  (demonio) se muestra junto al chip de proveedor SOLO con JESLY
+  (porte verbatim de la vista separada; sondeo ya en
+  `AppDelegate`; demonio caído = "Escucha en pausa"). Sin API, el
+  error va a la línea de estado; nunca `showError`.
+  `VoiceTalker.swift` sin tocar.
+- **`prepareTalker(provider:)` nueva** (`JeslyVoiceStore.swift`):
+  el chat unificado pasa `AppState.jeslyChatProvider` — hacía
+  falta porque `JeslyChatStore.selectedProvider` lee la misma
+  clave pero es otro valor en memoria y quedaría viejo si el
+  selector nativo cambió el proveedor. La `prepareTalker()` sin
+  parámetros se queda (la vista separada la usa).
+- **Pill `jesly_chat` retargeteada:** `PillCatalog.swift` sin
+  cambio (la definición no codifica el destino); los DOS sitios
+  de resolución (`openAgentTarget` y el botón "Chat with JESLY"
+  de la tarjeta) llaman a `switchChatProvider(.jesly)` → abre
+  `.prompt` con proveedor JESLY. La tarjeta sigue en "Ready · no
+  setup needed" y Ajustes sin cambio. La vista vieja `.jeslyChat`,
+  `JeslyChatView` y `JeslyChatStore` se QUEDAN (retirada: sesión
+  6); grep: 0 destinos `view = .jeslyChat`.
+- Sin tocar `JeslyAPIClient.swift` (bug del multipart local;
+  remoto: `e495700`), demás proveedores, `LocalChat`,
+  propuestas/sesión, hooks, Ajustes → JESLY,
+  workflows/habilidades/recordatorios, servidor.
+- Verificación sin compilar: balance 0 en los 2 archivos
+  (el `()` +4 es artefacto preexistente del escáner con
+  interpolaciones, idéntico en la base); `switch` de
+  `VoiceTalker.Phase` exhaustivos; JESLY solo con
+  `state.chatProvider == .jesly`. Detalle y plan de verificación
+  en vivo en README-FASE2.md §32.
