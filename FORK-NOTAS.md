@@ -1635,3 +1635,28 @@ multipart. Decisiones pendientes de JC: 1) ¿JESLY por defecto?
 4) ¿Historial compartido entre proveedores? (Recomendación:
 sí, sí, voz completa, compartir.) Detalle en README-FASE2.md
 §27.
+
+### Fase 7, sesión 1 — El caso `.jesly` y el selector (2026-11-29)
+
+Decisiones JC (las 4): 1) JESLY por defecto, 2) pill JESLY Chat
+como atajo, 3) voz completa con JESLY, 4) historial compartido.
+Sin envío aún (sesión 2). Archivos: `IslandTypes.swift` (caso
+`jesly`: "JESLY", `#E8E0D0`, sin clave ni modelo fijo);
+`ChatSubscription.swift` (`subscriptionCLIs: []`, chip "JESLY ·
+Automático" / "JESLY · \<displayName\> · Auto", `pickerModel`
+`jeslyChatProvider ?? ""`); `AppState.swift` (`chatProvider`
+por defecto `.jesly`, `jeslyChatProvider` con la misma clave
+`com.jesly.island.chatProvider`, lista estática en
+`fetchModelsIfNeeded` ANTES del chequeo de clave,
+`activeChatModel ""`); `ClaudeService.swift` (`.jesly` en
+`baseURL = ""`, solo exhaustividad; `chat()` intacto);
+`IslandViewContent.swift` (id `""` = Automático y se guarda;
+`sendMessage()` con JESLY responde con el aviso visible de que
+el envío llega en la sesión 2 — sin eso el chat se quedaría en
+`.thinking` para siempre). Sin tocar `JeslyAPIClient.swift`
+(bug del multipart en la base local). `switch` auditados: todos
+con caso `.jesly` salvo `subscriptionName` (`default:`).
+Verificación: chip JESLY visible, sin error de clave, lista
+Automático + 5, Groq → "JESLY · Groq · Auto", Anthropic igual
+que antes; Enviar con JESLY → aviso visible. Detalle en
+README-FASE2.md §28.

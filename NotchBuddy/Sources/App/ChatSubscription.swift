@@ -15,7 +15,7 @@ extension ChatProvider {
         case .openai:    [.codex]
         case .cursor:    [.cursor]
         case .copilot:   [.copilot]
-        case .ollama, .lmstudio, .deepseek, .qwen, .moonshot: []
+        case .ollama, .lmstudio, .deepseek, .qwen, .moonshot, .jesly: []
         }
     }
 
@@ -73,6 +73,17 @@ extension AppState {
 
     /// Shown on the chat's model chip.
     var chatChipLabel: String {
+        // Fase 7, sesión 1: con JESLY el chip dice qué proveedor JESLY
+        // responde (misma lógica de JeslyChatStore.providerLabel, con
+        // el prefijo JESLY). Va antes de la rama de suscripción: JESLY
+        // no tiene CLIs y usesSubscription(.jesly) es siempre false,
+        // pero que no dependa de eso.
+        if chatProvider == .jesly {
+            if let id = jeslyChatProvider, let p = JeslyChatProvider.byId(id) {
+                return "JESLY · \(p.displayName) · Auto"
+            }
+            return "JESLY · Automático"
+        }
         #if !APPSTORE
         if usesSubscription(chatProvider) {
             let tool = (chatProvider.installedCLI ?? chatProvider.subscriptionCLIs.first)?.displayName ?? ""
@@ -100,6 +111,10 @@ extension AppState {
     /// The model the chat's picker shows as chosen: the tool's own default ("") when a
     /// tool other than Claude Code answers.
     var pickerModel: String {
-        usesSubscription(chatProvider) && chatProvider != .anthropic ? "" : activeChatModel
+        // Fase 7, sesión 1: con JESLY lo elegido es el proveedor JESLY
+        // ("", Automático, cuando no hay ninguno guardado). activeChatModel
+        // devuelve "" para .jesly y el Automático quedaría marcado siempre.
+        if chatProvider == .jesly { return jeslyChatProvider ?? "" }
+        return usesSubscription(chatProvider) && chatProvider != .anthropic ? "" : activeChatModel
     }
 }

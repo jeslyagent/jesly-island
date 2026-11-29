@@ -105,8 +105,18 @@ final class AppState: ObservableObject {
     /// actions on them. Off at each launch.
     @Published var chatMailMode = false
 
-    @Published var chatProvider: ChatProvider = .anthropic {
+    @Published var chatProvider: ChatProvider = .jesly {
         didSet { UserDefaults.standard.set(chatProvider.rawValue, forKey: "chatProvider") }
+    }
+    // Fase 7, sesión 1: el proveedor JESLY elegido en el selector
+    // (nil = Automático). Misma clave UserDefaults que el chat JESLY
+    // separado (JeslyChatStore.providerKey): la elección sobrevive a
+    // la unificación. Decisión JC 2026-11-29: JESLY por defecto en
+    // el chat (este valor inicial solo manda cuando no hay nada
+    // guardado en "chatProvider"; el usuario puede cambiarlo en el
+    // selector cuando quiera).
+    @Published var jeslyChatProvider: String? {
+        didSet { UserDefaults.standard.set(jeslyChatProvider, forKey: "com.jesly.island.chatProvider") }
     }
     @Published var googleChatModel: String = ChatProvider.google.defaultModel {
         didSet { UserDefaults.standard.set(googleChatModel, forKey: "googleChatModel") }
@@ -151,6 +161,17 @@ final class AppState: ObservableObject {
     func fetchModelsIfNeeded(for provider: ChatProvider) {
         guard !loadingProviderModels.contains(provider),
               fetchedProviderModels[provider] == nil else { return }
+        // Fase 7, sesión 1: JESLY no necesita clave ni servidor local —
+        // la lista es estática (Automático + JeslyChatProvider.all).
+        // Va ANTES de todo lo demás: keychainKey == "" y la rama remota
+        // pondría "No API key — add it in Settings." aunque JESLY no
+        // necesite clave (la trampa crítica del diseño §27).
+        if provider == .jesly {
+            providerModelFetchError.removeValue(forKey: provider)
+            fetchedProviderModels[provider] = [("", "Automático")]
+                + JeslyChatProvider.all.map { ($0.id, $0.displayName) }
+            return
+        }
         #if !APPSTORE
         // Through the subscription: Claude Code takes the model aliases; the other tools
         // use the model chosen in them.
@@ -219,6 +240,7 @@ final class AppState: ObservableObject {
             case .moonshot:  models = await ClaudeService.fetchOpenAICompatibleModels(baseURL: "https://api.moonshot.cn/v1", apiKey: apiKey)
             case .ollama, .lmstudio: models = []  // handled above
             case .cursor, .copilot:  models = []  // subscription only, handled above
+            case .jesly:    models = []  // unreachable: static list, handled above
             }
             loadingProviderModels.remove(provider)
             if models.isEmpty {
@@ -250,6 +272,7 @@ final class AppState: ObservableObject {
                     if !models.contains(where: { $0.id == moonshotChatModel }) {
                         moonshotChatModel = models.first!.id
                     }
+                case .jesly: break  // unreachable: static list, handled above
                 case .ollama, .lmstudio, .cursor, .copilot: break
                 }
             }
@@ -273,6 +296,7 @@ final class AppState: ObservableObject {
         case .qwen:      return qwenChatModel
         case .moonshot:  return moonshotChatModel
         case .cursor, .copilot: return ""
+        case .jesly:     return ""
         }
     }
 
@@ -558,6 +582,7 @@ final class AppState: ObservableObject {
         if let v = ud.string(forKey: "claudeModel"),
            !v.trimmingCharacters(in: .whitespaces).isEmpty { claudeModel = v }
         if let v = ud.string(forKey: "chatProvider"), let p = ChatProvider(rawValue: v) { chatProvider = p }
+        if let v = ud.string(forKey: "com.jesly.island.chatProvider") { jeslyChatProvider = v }
         if let v = ud.string(forKey: "googleChatModel"), !v.isEmpty { googleChatModel = v }
         if let v = ud.string(forKey: "openAIChatModel"), !v.isEmpty { openAIChatModel = v }
         if let v = ud.string(forKey: "ollamaChatModel"), !v.isEmpty { ollamaChatModel = v }

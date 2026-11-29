@@ -127,6 +127,10 @@ enum ChatProvider: String, CaseIterable, Codable {
     // Answered only through the user's own subscription (CLIRelay.swift, GitHub build)
     case cursor    = "cursor"
     case copilot   = "copilot"
+    // Fase 7, sesión 1: JESLY como proveedor del chat nativo — la API
+    // local (POST /v1/chat) en vez de la clave de un proveedor remoto.
+    // Sin clave, sin modelo fijo: el router del servidor elige.
+    case jesly     = "jesly"
 
     var displayName: String {
         switch self {
@@ -140,6 +144,7 @@ enum ChatProvider: String, CaseIterable, Codable {
         case .moonshot:  "Moonshot"
         case .cursor:    "Cursor"
         case .copilot:   "GitHub Copilot"
+        case .jesly:     "JESLY"
         }
     }
 
@@ -155,6 +160,7 @@ enum ChatProvider: String, CaseIterable, Codable {
         case .moonshot:  "#7C5CFC"
         case .cursor:    "#A1A1AA"
         case .copilot:   "#8B5CF6"
+        case .jesly:     "#E8E0D0"
         }
     }
 
@@ -170,6 +176,7 @@ enum ChatProvider: String, CaseIterable, Codable {
         case .moonshot:  "moonshot-v1-32k"
         case .cursor:    ""
         case .copilot:   ""
+        case .jesly:     ""
         }
     }
 
@@ -185,6 +192,7 @@ enum ChatProvider: String, CaseIterable, Codable {
         case .moonshot:  "moonshot-api-key"
         case .cursor:    ""
         case .copilot:   ""
+        case .jesly:     ""
         }
     }
 
@@ -201,6 +209,7 @@ enum ChatProvider: String, CaseIterable, Codable {
         case .moonshot:  "ai_moonshot"
         case .cursor:    "ai_cursor"
         case .copilot:   "ai_copilot"
+        case .jesly:     ""
         default:         ""
         }
     }

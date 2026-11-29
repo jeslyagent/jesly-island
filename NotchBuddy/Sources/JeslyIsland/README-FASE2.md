@@ -2180,3 +2180,84 @@ defecto en el chat? 2) ¿La pill JESLY Chat se queda como atajo?
 4) ¿Historial visible compartido entre proveedores, o se limpia
 al cambiar? Recomendación del diseño: sí por defecto; sí, que se
 quede el atajo; ciclo completo con JESLY; compartir la vista.
+
+## §28 — Fase 7, sesión 1: el caso `.jesly` y el selector (2026-11-29)
+
+Decisiones de JC (2026-11-29, las 4): 1) JESLY por defecto en
+el chat, 2) la pill JESLY Chat se queda como atajo, 3) micrófono
+con JESLY = ciclo de voz completo, 4) historial visible
+compartido entre proveedores. Sin envío aún (sesión 2).
+
+**Archivos tocados (5, sin `JeslyAPIClient.swift` — la base
+local aún tiene el bug del multipart, remoto: `e495700`).**
+- `CoucouKit/IslandTypes.swift`: caso `jesly` (`"jesly"`,
+  "JESLY", `#E8E0D0`, `defaultModel ""`, `keychainKey ""`,
+  `pillID ""`; `isLocal` ya lo deja fuera por ser comparación
+  con `.ollama`/`.lmstudio`).
+- `App/ChatSubscription.swift`: `subscriptionCLIs: []` para
+  `.jesly` (el `default:` de `subscriptionName` ya devuelve
+  "JESLY", sin cambio); `chatChipLabel` con rama `.jesly`
+  ("JESLY · Automático" o "JESLY · \<displayName\> · Auto", misma
+  lógica de `JeslyChatStore.providerLabel` con el prefijo JESLY:
+  en vivo se verá "JESLY · Local (Ollama) · Auto",
+  "JESLY · FreeLLMAPI · Auto", etc.); `pickerModel` devuelve
+  `jeslyChatProvider ?? ""` para `.jesly` (con `activeChatModel`
+  `""` el Automático quedaría marcado siempre).
+- `App/AppState.swift`: `chatProvider` por defecto `.jesly`
+  (decisión 1; solo manda sin valor guardado en "chatProvider");
+  `jeslyChatProvider: String?` persistido con la MISMA clave
+  `com.jesly.island.chatProvider` del chat separado (nil =
+  Automático; `UserDefaults.set(nil)` borra la clave, igual que
+  `JeslyChatStore`); rama `.jesly` en `fetchModelsIfNeeded` que
+  pone la lista estática `[("", "Automático")] +
+  JeslyChatProvider.all` y RETORNA ANTES del chequeo de clave
+  (la trampa crítica: con `keychainKey == ""` la rama remota
+  pondría "No API key — add it in Settings."); casos `.jesly`
+  en los dos `switch` remotos (inalcanzables, solo por
+  exhaustividad) y `activeChatModel ""` para `.jesly`.
+- `App/ClaudeService.swift`: `.jesly` en el grupo `baseURL = ""`
+  del `switch` de `chatOpenAICompatible` — solo por
+  exhaustividad; la ruta no se alcanza en esta sesión (ver
+  abajo). `chat()` y el dispatcher NO se tocaron.
+- `App/IslandViewContent.swift`: en `ModelPickerView` el id `""`
+  con JESLY ES una elección (Automático → nil) y se guarda; el
+  filtro de chips ya deja pasar a JESLY (no es local ni de
+  suscripción — verificado por lectura); `case .jesly: break`
+  en el `switch` de selección (inalcanzable). En `sendMessage()`:
+  con proveedor `.jesly` se añade un mensaje de asistente
+  visible — "El envío con JESLY llega en la sesión 2: el chat ya
+  muestra JESLY como proveedor, pero todavía no habla con la
+  API." — y se devuelve el foco; sin esto, `chat()` caería en
+  `chatOpenAICompatible` con `baseURL ""` y el chat se quedaría
+  en `.thinking` para siempre, sin respuesta y sin error. Se
+  quita en la sesión 2.
+
+**`switch` sobre `ChatProvider` auditados (todos con caso
+`.jesly`, salvo los de `default:` deliberado):** `displayName` /
+`accentHex` / `defaultModel` / `keychainKey` / `pillID`
+(IslandTypes), `subscriptionCLIs` (ChatSubscription;
+`subscriptionName` tiene `default:` → sin cambio),
+`fetchModelsIfNeeded` ×2 y `activeChatModel` (AppState),
+`baseURL` (ClaudeService), selección del picker
+(IslandViewContent). `CLIRelay.swift` cambia sobre
+`SubscriptionCLI`, no sobre `ChatProvider` (sin cambio).
+`ChatProvider.allCases` solo se itera en `ModelPickerView`.
+Ajustes → Chat no lista claves por proveedor (sin cambio);
+al desconectar Ollama/LM Studio el fallback a `.anthropic`
+solo aplica a esos dos.
+
+**Verificación sin compilar:** balance neto 0 en el diff de los
+5 archivos (llaves/paréntesis/corchetes); `ChatMessage(role:
+.assistant, ...)` válido (`ChatRole` tiene `.user`/`.assistant`).
+No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).** Abrir el
+selector: la chip JESLY visible (hueso); tocarla: sin error de
+clave, lista con Automático + 5 proveedores JESLY (Local
+(Ollama), FreeLLMAPI, Groq, Gemini, OpenRouter); elegir Groq →
+chip "JESLY · Groq · Auto"; volver a Anthropic → todo igual que
+antes (chip con su modelo, sin errores). Enviar con JESLY →
+mensaje de asistente visible (sesión 2 pendiente), nunca el
+error de clave de otro proveedor ni un `.thinking` eterno.
+El chat abre en JESLY por defecto (sin valor guardado previo);
+si JC ya tenía otro proveedor guardado, ese se respeta.

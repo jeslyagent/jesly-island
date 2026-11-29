@@ -412,7 +412,11 @@ final class ClaudeService {
             case .deepseek:  baseURL = "https://api.deepseek.com/v1"
             case .qwen:      baseURL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
             case .moonshot:  baseURL = "https://api.moonshot.cn/v1"
-            case .anthropic, .ollama, .lmstudio, .cursor, .copilot: baseURL = ""
+            // Fase 7, sesión 1: .jesly solo existe aquí por exhaustividad
+            // del switch — el envío con JESLY no pasa por esta ruta (la
+            // sesión 2 ramifica en chat() antes) y sendMessage() lo
+            // intercepta con un aviso visible hasta entonces.
+            case .anthropic, .ollama, .lmstudio, .cursor, .copilot, .jesly: baseURL = ""
             }
         }
 

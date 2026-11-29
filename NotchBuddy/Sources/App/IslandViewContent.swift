@@ -1559,6 +1559,16 @@ struct PromptView: View {
         text = ""
         focused = false
         state.chatHistory.append(ChatMessage(role: .user, content: query))
+        // Fase 7, sesión 1: el envío con JESLY aún no está cableado
+        // (llega en la sesión 2). Aviso visible en vez de silencio:
+        // sin esto, chat() caería en chatOpenAICompatible con baseURL
+        // "" y el chat se quedaría en .thinking para siempre, sin
+        // respuesta y sin error. Se quita en la sesión 2.
+        if state.chatProvider == .jesly {
+            state.chatHistory.append(ChatMessage(role: .assistant, content: "El envío con JESLY llega en la sesión 2: el chat ya muestra JESLY como proveedor, pero todavía no habla con la API."))
+            focused = true
+            return
+        }
         state.stateOverride = .thinking
         Task {
             await ClaudeService.shared.chat(query: query, context: state.promptContext, state: state)
@@ -1691,6 +1701,16 @@ struct ModelPickerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(models, id: \.id) { model in
                         Button {
+                            // Fase 7, sesión 1: con JESLY el id "" ES una
+                            // elección ("Automático" → nil) y se guarda
+                            // igual; no se descarta como el modelo por
+                            // defecto de las suscripciones.
+                            if state.chatProvider == .jesly {
+                                state.jeslyChatProvider = model.id.isEmpty ? nil : model.id
+                                isPresented = false
+                                SoundEngine.shared.play("blip")
+                                return
+                            }
                             // The tool's own default model: nothing to pick.
                             guard !model.id.isEmpty else { isPresented = false; return }
                             switch state.chatProvider {
@@ -1703,6 +1723,7 @@ struct ModelPickerView: View {
                             case .qwen:      state.qwenChatModel = model.id
                             case .moonshot:  state.moonshotChatModel = model.id
                             case .cursor, .copilot: break
+                            case .jesly: break // unreachable: handled above
                             }
                             isPresented = false
                             SoundEngine.shared.play("blip")
