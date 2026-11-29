@@ -74,7 +74,7 @@ extension AppState {
     /// Shown on the chat's model chip.
     var chatChipLabel: String {
         // Fase 7, sesión 1: con JESLY el chip dice qué proveedor JESLY
-        // responde (misma lógica de JeslyChatStore.providerLabel, con
+        // responde (misma lógica que en el chat separado, con
         // el prefijo JESLY). Va antes de la rama de suscripción: JESLY
         // no tiene CLIs y usesSubscription(.jesly) es siempre false,
         // pero que no dependa de eso.

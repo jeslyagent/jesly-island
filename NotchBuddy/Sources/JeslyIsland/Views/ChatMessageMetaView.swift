@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Meta de una respuesta de JESLY, compartida entre el chat nativo
 /// (`ChatBubble`, `IslandViewContent.swift`) y el chat separado
-/// (`JeslyChatView`) — Fase 7, sesión 4.
+/// (retirado en la sesión 6) — Fase 7, sesión 4.
 ///
 /// Sub-línea "proveedor · modelo", insignia "Vio:" y bloque de
 /// investigación con las fuentes como enlaces. Solo renderiza lo
@@ -10,7 +10,7 @@ import SwiftUI
 /// los campos en nil y la vista queda vacía — el llamador la
 /// incluye solo cuando `hasJeslyMeta` es true. Pinta igual que la
 /// vista separada (11 pt gris #8E939C, enlaces #8AB4F8); el bloque
-/// de investigación es el porte verbatim de `JeslyChatView`
+/// de investigación es el porte verbatim de la vista separada
 /// (Fase 5, sesión 2): cabecera "Investigación · fuente · resumen
 /// · día", fuentes con su fecha y si se verificaron, y las páginas
 /// que no se pudieron leer.

@@ -13,7 +13,6 @@ struct IslandViewContent: View {
         case .approval:  ApprovalView(state: state)
         case .jeslyProposal: JeslyProposalView()
         case .jeslySession:  JeslySessionView()
-        case .jeslyChat:     JeslyChatView()
         case .question:  QuestionView(state: state)
         case .error:     ErrorView(state: state)
         case .finished:  FinishedView(state: state)
@@ -314,8 +313,7 @@ struct OverviewView: View {
             // JESLY (Fase 7, sesión 5): la pill abre el chat nativo
             // con proveedor JESLY — `switchChatProvider` pone el
             // proveedor y abre `.prompt`, como las demás pills de
-            // chat. La vista separada `.jeslyChat` se queda (su
-            // retirada es la sesión 6).
+            // chat. La vista separada se retiró en la sesión 6.
             switchChatProvider(.jesly)
         default:
             // Non-integration real tasks
@@ -1393,8 +1391,8 @@ struct PromptView: View {
     @State private var dictation = MacDictation()
 
     // Fase 7, sesión 5: voz unificada — el demonio "Oye JESLY"
-    // (voice) y el micrófono manual (talker), como en
-    // JeslyChatView. El talker se observa aparte: sus cambios de
+    // (voice) y el micrófono manual (talker), como en la vista
+    // separada (retirada en la sesión 6). El talker se observa aparte: sus cambios de
     // fase (grabando / pensando / hablando) no llegan a la vista
     // solo con observar el store. `jeslyAnswering` es la guarda de
     // `micTapped` de la vista separada: impide un segundo toque
@@ -1487,7 +1485,7 @@ struct PromptView: View {
                     }
                     // Fase 7, sesión 5: indicador del demonio "Oye
                     // JESLY", solo con proveedor JESLY — mismo chip
-                    // que en JeslyChatView (punto hueso cuando
+                    // que en la vista separada (punto hueso cuando
                     // escucha, gris cuando no, + texto del estado).
                     // El sondeo ya arranca en AppDelegate.
                     if state.chatProvider == .jesly {
@@ -1544,7 +1542,7 @@ struct PromptView: View {
                 // Fase 7, sesión 4: la investigación tarda más que
                 // un chat normal (varias búsquedas + descarga de
                 // páginas); la vista lo dice mientras espera, como
-                // en JeslyChatView.
+                // en la vista separada.
                 if state.jeslyResearching {
                     Text("Investigando en la web… puede tardar unos segundos.")
                         .font(.system(size: 11.5))
@@ -1553,7 +1551,7 @@ struct PromptView: View {
                 }
 
                 // Fase 7, sesión 5: estado del modo voz manual con
-                // JESLY (como en JeslyChatView): grabando, pensando,
+                // JESLY (como en la vista separada): grabando, pensando,
                 // hablando o error. Solo con JESLY; con otro
                 // proveedor el micrófono es el dictado nativo y no
                 // hay estado que mostrar.
@@ -1575,7 +1573,7 @@ struct PromptView: View {
 
                     // Fase 7, sesión 4: lupa de investigación, solo
                     // con proveedor JESLY (mismo botón que en
-                    // JeslyChatView, a escala de esta fila). Activa el
+                    // la vista separada, a escala de esta fila). Activa el
                     // modo investigar: el envío va por POST
                     // /v1/investigar en vez de por el chat. Con
                     // adjuntos pendientes cae al chat normal
@@ -1602,7 +1600,7 @@ struct PromptView: View {
                     // Fase 7, sesión 5: micrófono según proveedor.
                     // Con JESLY, ciclo completo de voz (VoiceTalker:
                     // grabar → transcribir → chat → hablar, con
-                    // interrupción), como en JeslyChatView. Con otro
+                    // interrupción), como en la vista separada. Con otro
                     // proveedor, el dictado nativo de siempre, sin
                     // tocar su camino (ni su menú de idioma).
                     if state.chatProvider == .jesly {
@@ -1720,7 +1718,7 @@ struct PromptView: View {
     }
 
     /// Texto del estado del modo voz, en español y sin jerga
-    /// (como `JeslyChatView.voiceStatusText`).
+    /// (como el de la vista separada).
     private var jeslyVoiceStatusText: String {
         switch talker.phase {
         case .recording: return "Escuchando… toca el micrófono para terminar."
@@ -1741,12 +1739,13 @@ struct PromptView: View {
         }
     }
 
-    /// Micrófono con JESLY: espejo de `JeslyChatView.micTapped`,
-    /// pero el intercambio de voz va al historial del chat nativo
-    /// (`state.chatHistory`), no al del chat separado. Sin modelo
-    /// en la respuesta (el talker solo guarda el texto), como en
-    /// la vista separada. El proveedor es el del chat unificado
-    /// (`AppState.jeslyChatProvider`), no el del store separado.
+    /// Micrófono con JESLY: espejo del de la vista separada
+    /// (retirada en la sesión 6), pero el intercambio de voz va
+    /// al historial del chat nativo (`state.chatHistory`), no al
+    /// del chat separado. Sin modelo en la respuesta (el talker
+    /// solo guarda el texto), como en la vista separada. El
+    /// proveedor es el del chat unificado
+    /// (`AppState.jeslyChatProvider`).
     private func jeslyMicTapped() {
         switch talker.phase {
         case .idle, .error:
@@ -1757,8 +1756,8 @@ struct PromptView: View {
             Task {
                 await talker.stopListeningAndAnswer()
                 jeslyAnswering = false
-                // Como `JeslyChatStore.appendVoiceExchange`: solo si
-                // se oyó algo y hubo respuesta.
+                // Como en la vista separada: solo si se oyó algo
+                // y hubo respuesta.
                 if !talker.lastHeard.isEmpty, !talker.lastReply.isEmpty {
                     state.chatHistory.append(ChatMessage(role: .user, content: talker.lastHeard))
                     state.chatHistory.append(ChatMessage(role: .assistant, content: talker.lastReply))
@@ -1787,7 +1786,7 @@ struct PromptView: View {
         state.chatHistory.append(ChatMessage(role: .user, content: query))
         // Fase 7, sesión 3: con JESLY, los archivos soltados van
         // como adjuntos (ojos). Se convierten y se limpian al enviar,
-        // como en JeslyChatView; con otro proveedor no hay adjuntos
+        // como en la vista separada; con otro proveedor no hay adjuntos
         // pendientes. Sin texto no se envía (el botón ya lo impide):
         // mandar solo la imagen queda para después.
         let attachments: [ChatAttachment] = state.chatProvider == .jesly
@@ -1799,7 +1798,7 @@ struct PromptView: View {
         }
         // Fase 7, sesión 4: modo investigar (lupa) solo con JESLY
         // y sin adjuntos pendientes — con adjuntos cae al chat
-        // normal, como en JeslyChatView. El contexto de archivo /
+        // normal, como en la vista separada. El contexto de archivo /
         // ventana no se usa para investigar (es una pregunta web;
         // el contexto es para el chat).
         let isResearch = state.chatProvider == .jesly
@@ -2036,7 +2035,8 @@ struct ChatBubble: View {
                                 #endif
                                 // Fase 7, sesión 4: meta de JESLY
                                 // (chat unificado) por la vista compartida
-                                // con el chat separado (JeslyChatView):
+                                // con el chat separado (retirado en la
+                                // sesión 6):
                                 // sub-línea "proveedor · modelo",
                                 // insignia "Vio:" y bloque de investigación
                                 // con las fuentes como enlaces. Solo aparece

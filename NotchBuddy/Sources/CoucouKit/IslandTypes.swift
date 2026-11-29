@@ -20,7 +20,6 @@ enum IslandView: String, CaseIterable {
     case launch       // a new Claude Code session: a prompt, a project, and the terminal opens (GitHub build)
     case jeslyProposal // JESLY (Fase 3): tarjeta Propuesta/Permiso — la decisión vale para el task id exacto, sin hook
     case jeslySession // JESLY (Fase 3, sesión 3): tarjeta de sesión en vivo — pasos reales + diff real del parche, sin hook
-    case jeslyChat // JESLY (Fase 4, sesión 2): vista de chat — proveedor JeslyChatProvider, modelo real de la respuesta
 }
 
 // MARK: - Bot State
@@ -283,28 +282,6 @@ enum IslandConst {
         // botY nil = auto-centrado, la altura no rompe botPosition
         // ni islandSize, que devuelve layout.height tal cual.)
         .jeslySession:  ViewLayout(height: 330, botX: 62,  botY: nil, botDiameter: 56, agentMode: .column),
-        // JESLY (Fase 4, sesión 2): vista de chat.
-        // Altura medida en la verificación en vivo 2026-11-27:
-        // con 160 solo se veían los chips y el aviso; la barra de
-        // entrada quedaba cortada y el área de mensajes no se veía.
-        // Contenido fijo (VStack spacing 6, padding top 12 +
-        // bottom 14 + outer bottom 10): chips ~22 + zona de soltar
-        // ~31 + fila de entrada ~44 + gaps 18 + paddings 36 = ~151;
-        // sin mensajes el aviso (~30, 2 líneas) suma ~181. Cromo
-        // fijo de la isla = 52. Con mensajes, el área útil debe
-        // dejar ~120 pt para la lista: 151 + 120 + 52 = 323.
-        // Elegida 330 (igual que la sesión): área útil 278, deja
-        // ~127 pt de mensajes; con fila de adjuntos o línea de
-        // error la lista se estrecha pero sigue visible y con
-        // scroll. OJO: la altura sola NO basta — la lista es un
-        // ScrollView con maxHeight .infinity dentro del marco fijo
-        // de 98 pt de IslandRootView, donde se aplasta a 0; por eso
-        // .jeslyChat también se declara vista "alta" en isTall
-        // (como .prompt), para que el marco sea flexible y la lista
-        // llene el área útil. botY nil = auto-centrado, la altura
-        // no rompe botPosition ni islandSize, que devuelve
-        // layout.height tal cual.
-        .jeslyChat:     ViewLayout(height: 330, botX: 62,  botY: nil, botDiameter: 56, agentMode: .column),
         .error:     ViewLayout(height: 160, botX: 62,  botY: nil, botDiameter: 58, agentMode: .column),
         .finished:  ViewLayout(height: 160, botX: 62,  botY: nil, botDiameter: 58, agentMode: .column),
         .confused:  ViewLayout(height: 160, botX: 76,  botY: nil, botDiameter: 66, agentMode: .column),

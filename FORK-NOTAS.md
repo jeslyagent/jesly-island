@@ -1888,9 +1888,75 @@ COMPLETO). Construida en local, sin push y sin compilar.
   remoto: `e495700`), demás proveedores, `LocalChat`,
   propuestas/sesión, hooks, Ajustes → JESLY,
   workflows/habilidades/recordatorios, servidor.
+- **VERIFICADA en vivo 2026-11-29 (JC):** push `72003d7c`;
+  micrófono con JESLY habla y responde con audio; el botón de
+  parar (■) no se veía en el primer reporte, retest de JC:
+  **sí funciona**. Sesión 5 CERRADA (falta solo confirmar la
+  pill retargeteada con un toque).
 - Verificación sin compilar: balance 0 en los 2 archivos
   (el `()` +4 es artefacto preexistente del escáner con
   interpolaciones, idéntico en la base); `switch` de
   `VoiceTalker.Phase` exhaustivos; JESLY solo con
   `state.chatProvider == .jesly`. Detalle y plan de verificación
   en vivo en README-FASE2.md §32.
+
+### Fase 7, sesión 6 — Limpieza: retirada de la vista separada (2026-11-29)
+
+Sesión 5 VERIFICADA en vivo 2026-11-29 (voz unificada; pill
+pendiente de confirmar con un toque). Construida en local, sin
+push y sin compilar.
+
+- **Borrados (los hace el agente principal con la herramienta
+  de borrado, un commit por archivo — NO van por push-files):**
+  - `NotchBuddy/Sources/JeslyIsland/Views/JeslyChatView.swift`
+    (454 l.)
+  - `NotchBuddy/Sources/JeslyIsland/JeslyChatStore.swift` (207 l.)
+- **Quitado del código:** caso `.jeslyChat` del enum
+  `IslandView` (`IslandTypes.swift`), su rama en el router
+  (`IslandViewContent.swift`), su entrada en
+  `IslandConst.viewLayouts` (+ el comentario largo de la altura
+  330), y su mención en `isTall` (`IslandRootView.swift` — ahora
+  solo `.prompt` es siempre alto). `layout(for:)` ya tenía
+  respaldo a `.overview`, así que no queda ningún
+  `viewLayouts[...]!` (grep: 0).
+- **Hallazgo al borrar: `JeslyDroppedFile` vivía en
+  `JeslyChatView.swift:448`** y lo usan `AppState`
+  (`jeslyPendingAttachments`) y `JeslyDropHandler` — borrar el
+  archivo sin moverlo habría roto el build. Se movió verbatim al
+  final de `JeslyDropHandler.swift` (su casa natural: es quien lo
+  construye). OJO: mientras el borrado no se aplique, el tipo
+  está definido 2 veces; tras borrar `JeslyChatView.swift`
+  queda 1 sola definición.
+- **`prepareTalker()` sin parámetros** (`JeslyVoiceStore`):
+  su único llamador era `JeslyChatView:427`, así que se quitó
+  con la vista (no hizo falta re-cablear nada). Queda solo
+  `prepareTalker(provider:)` con `AppState.jeslyChatProvider`,
+  que usa el micrófono unificado.
+- **Comentarios:** todas las menciones a `JeslyChatView` /
+  `JeslyChatStore` / `.jeslyChat` en `.swift` se reescribieron
+  como "la vista separada (retirada en la sesión 6)" — grep
+  final: 0 referencias en código (fuera de los 2 archivos a
+  borrar). Las menciones en los `.md` se quedan como historia.
+  `jeslyChatProvider` (propiedad de `AppState`, el proveedor del
+  chat unificado) NO es el caso retirado y se queda.
+- **Switches sobre `IslandView`:** `HookServer`,
+  `VoiceWakeFilter` y `JeslyProposalStore` tienen `default:` —
+  quitar el caso no los rompe. `project.yml` no lista los
+  archivos (carpeta `Sources` entera), no necesita cambio.
+- Sin tocar: la pill `jesly_chat` (SE QUEDA retargeteada a
+  `.prompt` + JESLY, decisión 2 de JC), micrófono unificado y
+  chip «Oye JESLY», `JeslyAPIClient.swift` (bug del multipart
+  local; remoto: `e495700`), demás proveedores,
+  propuestas/sesión, hooks, Ajustes → JESLY, workflows,
+  servidor.
+- Verificación sin compilar: balance 0 en los 9 archivos
+  tocados; grep de referencias 0; `JeslyDroppedFile` 1 definición
+  tras el borrado. No se afirma que compila: solo la Mac lo
+  confirma. Detalle y plan de verificación en vivo en
+  README-FASE2.md §33.
+- **ORDEN PARA EL PADRE:** los 2 borrados tienen que ir con el
+  push (antes o después da igual, pero los 3 commits antes de
+  que JC haga pull): si `JeslyChatView.swift` quedara en el
+  remoto, no compilaría — llama a `prepareTalker()` sin
+  parámetros, ya quitado — y el tipo `JeslyDroppedFile`
+  quedaría duplicado.

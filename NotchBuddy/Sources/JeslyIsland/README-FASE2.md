@@ -2618,6 +2618,12 @@ Sesión 4 VERIFICADA en vivo 2026-11-29 (contexto de archivo
 COMPLETO: B → «verde menta»; C → 7713; segundo mensaje ya no
 sabe la responsable Marta).
 
+**Sesión 5 VERIFICADA en vivo 2026-11-29 (JC):** push
+`72003d7c`; micrófono con JESLY habla y responde con audio; el
+botón de parar (■) confirmado funcionando en retest (el primer
+reporte decía que no aparecía). Falta solo confirmar la pill
+retargeteada con un toque.
+
 **1. Micrófono según proveedor (`PromptView`,
 `IslandViewContent.swift`).** El botón del micrófono de la fila
 de entrada ramifica por proveedor:
@@ -2721,3 +2727,58 @@ tarjeta "Chat with JESLY") → abre el chat NATIVO con el chip
 "JESLY · …", no la vista separada. La vista separada sigue
 existiendo (su retirada es la sesión 6).
 
+
+## §33 — Fase 7, sesión 6: limpieza, retirada de la vista separada (2026-11-29)
+
+Sesión 5 VERIFICADA en vivo 2026-11-29 (voz unificada; pill
+pendiente de confirmar con un toque).
+
+**1. Borrados (los hace el agente principal, un commit por
+archivo).** `JeslyChatView.swift` (454 l.) y
+`JeslyChatStore.swift` (207 l.) — la vista y el store del chat
+separado, sin uso desde que la sesión 5 retargeteó la pill y
+unificó el micrófono.
+
+**2. Quitado del código.** Caso `.jeslyChat` del enum
+`IslandView`, su rama en el router (`IslandViewContent`), su
+entrada en `IslandConst.viewLayouts` y su mención en `isTall`
+(`IslandRootView` — ahora solo `.prompt` es siempre alto).
+`layout(for:)` ya tenía respaldo a `.overview`: 0
+`viewLayouts[...]!` restantes.
+
+**3. Hallazgo: `JeslyDroppedFile` vivía en la vista.** El tipo
+de los adjuntos pendientes (`AppState.jeslyPendingAttachments`,
+`JeslyDropHandler`) estaba definido en `JeslyChatView.swift:448`.
+Se movió verbatim a `JeslyDropHandler.swift` (quien lo
+construye). Tras el borrado queda 1 sola definición.
+
+**4. `prepareTalker()` sin parámetros.** Su único llamador era
+la vista separada, así que se quitó con ella; no hizo falta
+re-cablear nada. Queda solo `prepareTalker(provider:)` con
+`AppState.jeslyChatProvider`.
+
+**5. Referencias.** 0 menciones a `JeslyChatView` /
+`JeslyChatStore` / `.jeslyChat` en `.swift` (fuera de los 2
+archivos a borrar); los comentarios se reescribieron como "la
+vista separada (retirada en la sesión 6)". Las menciones en los
+`.md` se quedan como historia. `jeslyChatProvider` (propiedad de
+`AppState`) no es el caso retirado y se queda. La pill
+`jesly_chat` SE QUEDA (decisión 2 de JC). Sin tocar
+`JeslyAPIClient.swift`.
+
+**Verificación en vivo (JC, tras pull + build).**
+```bash
+cd ~/Downloads/jesly-island
+git stash
+git pull
+cd NotchBuddy && xcodegen && open NotchBuddy.xcodeproj
+# En Xcode: Shift+Cmd+K, Cmd+B (BUILD SUCCEEDED), Cmd+R
+```
+El chat unificado con JESLY sigue exactamente igual:
+proveedor JESLY responde con «ollama-local · qwen3:8b»;
+micrófono con voz + ■ para interrumpir; chip «Oye JESLY»;
+lupa con fuentes; drop de imagen con insignia «Vio:»;
+contexto de archivo una sola vez. La vista separada ya no
+existe: no hay forma de abrirla (la pill abre el chat nativo).
+Si el pull trae un error de archivo no encontrado tras el
+borrado, regenerar con `xcodegen` y limpiar antes de compilar.

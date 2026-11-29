@@ -15,13 +15,13 @@ import UniformTypeIdentifiers
 // prompt nativo). Con otro proveedor, nada de esto se toca: el drop
 // sigue el camino actual.
 //
-// Los límites son los mismos del servidor que en JeslyChatView,
-// validados ANTES de añadir (nada se envía sin pasarlos): imagen
-// 10 MB, video 50 MB, máx. 4 adjuntos, 1 video por mensaje. Los
-// archivos que no son imagen ni video se ignoran con aviso. El
-// `mediaType` se fija como en JeslyChatView ("image/png" /
-// "video/mp4"): el servidor lo tolera igual que en el chat
-// separado. La lectura es síncrona en el actor principal (máx.
+// Los límites son los mismos del servidor que en la vista
+// separada, validados ANTES de añadir (nada se envía sin
+// pasarlos): imagen 10 MB, video 50 MB, máx. 4 adjuntos,
+// 1 video por mensaje. Los archivos que no son imagen ni video
+// se ignoran con aviso. El `mediaType` se fija como en la vista
+// separada ("image/png" / "video/mp4"): el servidor lo tolera
+// igual que en el chat separado. La lectura es síncrona en el actor principal (máx.
 // 50 MB desde disco local, un tirón breve en una acción del
 // usuario) para mantener el orden de los límites; sin animación
 // de subida, sin sonido y sin cambiar de vista: el chat se queda.
@@ -70,4 +70,16 @@ enum JeslyDropHandler {
         if type.conforms(to: .image) { return "image" }
         return nil
     }
+}
+
+/// Archivo soltado en el chat, listo para enviar como adjunto.
+/// Vivía en `JeslyChatView.swift`; se mueve aquí en la sesión 6
+/// porque la vista separada se retira y `AppState` + este handler
+/// siguen usando el tipo.
+struct JeslyDroppedFile: Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var kind: String  // "image" | "video"
+    var mediaType: String
+    var data: Data
 }

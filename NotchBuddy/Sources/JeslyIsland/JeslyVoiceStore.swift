@@ -74,19 +74,11 @@ final class JeslyVoiceStore: ObservableObject {
         }
     }
 
-    /// Actualiza el cliente y el proveedor del talker antes de
-    /// grabar, con la clave del llavero y el proveedor elegido en
-    /// el chat (nil = Automático, el router elige).
-    func prepareTalker() {
-        talker.updateClient(JeslyAPIClient(), provider: JeslyChatStore.shared.selectedProvider)
-    }
-
-    /// Variante para el chat unificado (Fase 7, sesión 5): el
-    /// proveedor elegido vive en `AppState.jeslyChatProvider`, no
-    /// en `JeslyChatStore.selectedProvider` — los dos leen la misma
-    /// clave (`com.jesly.island.chatProvider`) pero son valores en
-    /// memoria distintos, y el del store quedaría viejo si el
-    /// selector nativo cambió el proveedor. nil = Automático.
+    /// Para el chat unificado (Fase 7, sesión 5): el proveedor
+    /// elegido vive en `AppState.jeslyChatProvider` (nil =
+    /// Automático), única fuente desde que la vista separada se
+    /// retiró en la sesión 6 (su `prepareTalker()` sin parámetros
+    /// leía el store separado y se fue con ella).
     func prepareTalker(provider: String?) {
         talker.updateClient(JeslyAPIClient(), provider: provider)
     }

@@ -489,7 +489,7 @@ final class ClaudeService {
 
     /// Investigación profunda por el chat nativo (Fase 7, sesión 4).
     /// `POST /v1/investigar` con el proveedor elegido (nil =
-    /// Automático), como `JeslyChatStore.sendResearch`. Sin
+    /// Automático), como en el chat separado. Sin
     /// streaming: tarda más que un chat normal (varias búsquedas +
     /// descarga de páginas); `state.jeslyResearching` lo dice en la
     /// vista mientras espera. No se puede cancelar en vuelo. Si

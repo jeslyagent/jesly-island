@@ -61,8 +61,8 @@ final class AppState: ObservableObject {
     // Fase 7, sesión 3: archivos soltados en el chat nativo con
     // proveedor JESLY, listos para enviar como adjuntos (ojos).
     // No persistidos: viven solo hasta el envío (sendMessage los
-    // convierte a [ChatAttachment] y los limpia, como
-    // JeslyChatView). Los límites (10 MB imagen / 50 MB video /
+    // convierte a [ChatAttachment] y los limpia, como en la
+    // vista separada). Los límites (10 MB imagen / 50 MB video /
     // máx. 4 / 1 video) los valida JeslyDropHandler antes de
     // añadirlos; jeslyDropNotice es el aviso visible cuando un
     // archivo no pasa.
@@ -71,7 +71,7 @@ final class AppState: ObservableObject {
 
     // Fase 7, sesión 4: modo investigar en el chat nativo (lupa
     // junto al micrófono, solo con proveedor JESLY). No
-    // persistidos, como el modo de JeslyChatStore: el envío con
+    // persistidos, como el modo del chat separado: el envío con
     // la lupa va por POST /v1/investigar en vez de por el chat;
     // jeslyResearching lo dice en la vista mientras espera (la
     // investigación no se puede cancelar en vuelo).
@@ -130,7 +130,7 @@ final class AppState: ObservableObject {
     }
     // Fase 7, sesión 1: el proveedor JESLY elegido en el selector
     // (nil = Automático). Misma clave UserDefaults que el chat JESLY
-    // separado (JeslyChatStore.providerKey): la elección sobrevive a
+    // separado (retirado en la sesión 6): la elección sobrevive a
     // la unificación. Decisión JC 2026-11-29: JESLY por defecto en
     // el chat (este valor inicial solo manda cuando no hay nada
     // guardado en "chatProvider"; el usuario puede cambiarlo en el
