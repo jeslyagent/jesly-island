@@ -24,6 +24,13 @@ public struct JeslyChatMessage: Identifiable, Equatable {
     /// muestra sus fuentes como enlaces.
     public var research: JeslyResearchResult?
 
+    /// Tiene meta de JESLY que mostrar (ChatMessageMetaView:
+    /// sub-línea "proveedor · modelo", insignia "Vio:" o bloque
+    /// de investigación).
+    public var hasJeslyMeta: Bool {
+        !(model ?? "").isEmpty || !(visionBadge ?? "").isEmpty || research != nil
+    }
+
     public enum Role: String, Equatable {
         case user
         case jesly

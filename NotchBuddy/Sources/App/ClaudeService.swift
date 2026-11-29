@@ -215,6 +215,11 @@ final class ClaudeService {
 
     func clearConversation() {
         conversationMessages = []
+        // Fase 7, sesión 4: con la conversación nueva, el contexto
+        // de JESLY vuelve a mandarse con el primer mensaje (como
+        // el nativo, que lo manda solo con conversationMessages
+        // vacío).
+        lastJeslyContextKey = nil
         #if !APPSTORE
         relayHistory = []
         #endif
@@ -322,11 +327,20 @@ final class ClaudeService {
 
     // MARK: - Chat (multi-turn, natural text + web search)
 
-    func chat(query: String, context: PromptContext?, state: AppState, attachments: [ChatAttachment] = []) async {
+    func chat(query: String, context: PromptContext?, state: AppState, attachments: [ChatAttachment] = [], research: Bool = false) async {
         if DemoEngine.shared.isActive {
             state.stateOverride = .thinking
             await DemoEngine.shared.streamChatResponse(for: query)
             state.stateOverride = nil
+            return
+        }
+        // Fase 7, sesión 4: investigar solo con JESLY (la lupa de
+        // PromptView). Con adjuntos pendientes sendMessage ya cae
+        // al chat normal; con otro proveedor la lupa no existe, así
+        // que `research` solo llega aquí con JESLY. Si no fuera
+        // JESLY, se cae a la rama .jesly de abajo (chat normal).
+        if research, state.chatProvider == .jesly {
+            await chatResearch(query: query, state: state)
             return
         }
         // Fase 7, sesión 2: JESLY como proveedor del chat nativo.
@@ -336,7 +350,7 @@ final class ClaudeService {
         // proveedor ni por showError (que sacaría al usuario a la
         // vista .note).
         if state.chatProvider == .jesly {
-            await chatJesly(query: query, state: state, attachments: attachments)
+            await chatJesly(query: query, context: context, state: state, attachments: attachments)
             return
         }
         var query = query
@@ -419,21 +433,41 @@ final class ClaudeService {
     /// los turnos de JESLY (sin contaminación entre cerebros). El
     /// historial visible (`state.chatHistory`) sí es compartido
     /// (decisión 4 de JC).
-    /// `attachments` son los ojos: en esta sesión llegan vacíos
-    /// (el drop en `PromptView` se cablea en la sesión 3); el
-    /// parámetro ya está listo y se pasa tal cual.
-    /// El `context` de archivo/ventana se ignora en esta sesión:
-    /// el mensaje es solo el texto del usuario; ese contexto se
-    /// cablea en la sesión 4.
-    private func chatJesly(query: String, state: AppState, attachments: [ChatAttachment] = []) async {
+    /// `attachments` son los ojos: los archivos soltados en el
+    /// chat (sesión 3) llegan aquí y se pasan tal cual.
+    /// `context` (archivo/ventana, sesión 4): se incluye SOLO la
+    /// primera vez que se envía con JESLY tras cambiar el contexto
+    /// (ver `lastJeslyContextKey`) — como el nativo, que lo manda
+    /// solo con el primer mensaje porque la conversación lo
+    /// arrastra; aquí no hay conversación acumulada en el cliente
+    /// y `promptContext` nunca se limpia, así que reenviarlo en
+    /// cada turno mandaría el archivo entero una y otra vez.
+    /// `.file` de texto se inlina (tope 24.000 caracteres, con
+    /// aviso si se recorta); `.file` imagen/video va como adjunto
+    /// (mismos límites que el drop); `.window` es un prefijo de
+    /// contexto en el mensaje.
+    private func chatJesly(query: String, context: PromptContext?, state: AppState, attachments: [ChatAttachment] = []) async {
         state.stateOverride = .thinking
         defer { state.stateOverride = nil }
+        var message = query
+        var allAttachments = attachments
+        if let context {
+            let key = Self.jeslyContextKey(for: context)
+            if key != lastJeslyContextKey {
+                lastJeslyContextKey = key
+                let parts = Self.jeslyContextParts(context: context, state: state, pending: allAttachments)
+                if let text = parts.text {
+                    message = "\(text)\n\n\(query)"
+                }
+                allAttachments += parts.extra
+            }
+        }
         do {
             let client = JeslyAPIClient()
             let response = try await client.chat(
-                message: query,
+                message: message,
                 provider: state.jeslyChatProvider,
-                attachments: attachments
+                attachments: allAttachments
             )
             let badge = response.vision.map { "Vio: \($0.provider) / \($0.model)" }
             state.chatHistory.append(ChatMessage(
@@ -450,6 +484,130 @@ final class ClaudeService {
                 role: .assistant,
                 content: "No pude hablar con la API. Revisa que esté arrancada."
             ))
+        }
+    }
+
+    /// Investigación profunda por el chat nativo (Fase 7, sesión 4).
+    /// `POST /v1/investigar` con el proveedor elegido (nil =
+    /// Automático), como `JeslyChatStore.sendResearch`. Sin
+    /// streaming: tarda más que un chat normal (varias búsquedas +
+    /// descarga de páginas); `state.jeslyResearching` lo dice en la
+    /// vista mientras espera. No se puede cancelar en vuelo. Si
+    /// falla, el mensaje claro de la isla, nunca una respuesta
+    /// inventada y nunca `showError` (que sacaría al usuario a
+    /// `.note`). No toca `conversationMessages` ni el
+    /// `promptContext` (la investigación es una pregunta web; el
+    /// contexto de archivo es para el chat).
+    private func chatResearch(query: String, state: AppState) async {
+        state.stateOverride = .thinking
+        state.jeslyResearching = true
+        defer { state.stateOverride = nil; state.jeslyResearching = false }
+        do {
+            let client = JeslyAPIClient()
+            let result = try await client.investigate(pregunta: query, provider: state.jeslyChatProvider)
+            state.chatHistory.append(ChatMessage(
+                role: .assistant, content: result.respuesta,
+                provider: result.provider, model: result.model,
+                research: result
+            ))
+        } catch {
+            state.chatHistory.append(ChatMessage(
+                role: .assistant,
+                content: "No pude investigar. \(error.localizedDescription)"
+            ))
+        }
+    }
+
+    /// Descripción del último `promptContext` ya enviado a JESLY.
+    /// El contexto se incluye solo la primera vez tras cambiar
+    /// (ver `chatJesly`): `promptContext` nunca se limpia en el
+    /// árbol (no hay ningún `promptContext = nil`), así que sin
+    /// esta marca un archivo soltado se reenviaría en cada turno.
+    /// Se resetea con la conversación (`clearConversation`), como
+    /// el nativo, que vuelve a mandar el contexto con el primer
+    /// mensaje de la conversación nueva.
+    private var lastJeslyContextKey: String?
+
+    /// Clave de un contexto para comparar si cambió: ventana por
+    /// app + título + URL; archivo por nombre + URL.
+    private static func jeslyContextKey(for context: PromptContext) -> String {
+        switch context {
+        case .window(let app, let title, let url):
+            return "window:\(app):\(title):\(url ?? "")"
+        case .file(let name, let fileURL):
+            return "file:\(name):\(fileURL?.absoluteString ?? "")"
+        }
+    }
+
+    /// Convierte el `promptContext` nativo en texto a anteponer al
+    /// mensaje y adjuntos extra para JESLY (Fase 7, sesión 4).
+    /// `.window` → prefijo "Contexto — App: …, Ventana: …" (mismo
+    /// texto que el nativo). `.file` de texto → contenido inlinado
+    /// (tope 24.000 caracteres; si se pasa, se recorta y el aviso
+    /// va en el texto y en `state.jeslyDropNotice`, la misma fila
+    /// ámbar del drop). `.file` imagen/video → adjunto (mismos
+    /// límites que el drop: 10 MB imagen / 50 MB video; sin pasar
+    /// de 4 adjuntos en total ni de 1 video por mensaje). Lo que no
+    /// es texto ni imagen/video (p. ej. PDF) no tiene adjunto en
+    /// `/v1/chat`: solo llega el nombre y el aviso visible. Sin
+    /// URL, también solo el nombre. La lectura es síncrona en el
+    /// actor principal, como el drop (máx. 50 MB desde disco local).
+    private static func jeslyContextParts(context: PromptContext, state: AppState, pending: [ChatAttachment]) -> (text: String?, extra: [ChatAttachment]) {
+        switch context {
+        case .window(let app, let title, let url):
+            var prefix = "Contexto — App: \(app), Ventana: \(title)"
+            if let url { prefix += ", URL: \(url)" }
+            return (prefix, [])
+        case .file(let name, let fileURL):
+            guard let fileURL, let data = try? Data(contentsOf: fileURL) else {
+                return ("Archivo: \(name)", [])
+            }
+            let ext = fileURL.pathExtension.lowercased()
+            let imageExtensions = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif"]
+            let videoExtensions = ["mp4", "mov", "m4v"]
+            if imageExtensions.contains(ext) || videoExtensions.contains(ext) {
+                let isVideo = videoExtensions.contains(ext)
+                let maxBytes = isVideo ? 50 * 1024 * 1024 : 10 * 1024 * 1024
+                if data.count > maxBytes {
+                    state.jeslyDropNotice = "Ese \(isVideo ? "video" : "imagen") pasa el límite (\(isVideo ? "50 MB" : "10 MB"))."
+                    return ("Archivo: \(name)", [])
+                }
+                if isVideo, pending.contains(where: { $0.kind == "video" }) {
+                    state.jeslyDropNotice = "Solo un video por mensaje."
+                    return ("Archivo: \(name)", [])
+                }
+                if pending.count >= 4 {
+                    state.jeslyDropNotice = "Ya hay 4 adjuntos en este mensaje."
+                    return ("Archivo: \(name)", [])
+                }
+                let mediaType: String
+                if isVideo {
+                    mediaType = "video/mp4"
+                } else if ext == "png" {
+                    mediaType = "image/png"
+                } else if ext == "gif" {
+                    mediaType = "image/gif"
+                } else if ext == "webp" {
+                    mediaType = "image/webp"
+                } else if ext == "heic" {
+                    mediaType = "image/heic"
+                } else if ext == "heif" {
+                    mediaType = "image/heif"
+                } else {
+                    mediaType = "image/jpeg"
+                }
+                return (nil, [ChatAttachment(kind: isVideo ? "video" : "image", mediaType: mediaType, data: data.base64EncodedString())])
+            }
+            if let text = String(data: data, encoding: .utf8) {
+                let limit = 24_000
+                if text.count > limit {
+                    state.jeslyDropNotice = "El archivo se recortó a los primeros 24.000 caracteres."
+                    return ("Contenido de \(name) (recortado a los primeros 24.000 caracteres de \(text.count)):\n\(text.prefix(limit))", [])
+                }
+                return ("Contenido de \(name):\n\(text)", [])
+            }
+            state.jeslyDropNotice = "No pude leer el contenido de \(name)."
+            return ("Archivo: \(name)", [])
         }
     }
 

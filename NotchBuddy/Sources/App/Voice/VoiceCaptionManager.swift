@@ -229,7 +229,16 @@ final class VoiceCaptionManager {
                                            nw: app.notchWidth, nh: app.notchHeight)
         var islandH = fixedH
         if app.mode == .expanded && app.view == .prompt {
-            islandH = min(300, 240 + CGFloat(app.chatHistory.count) * 40)
+            // Fase 7, sesión 4: con JESLY la misma fórmula que el
+            // panel (base 300 / tope 360) — el subtítulo cuelga
+            // justo bajo la isla (offset = visibleH + notchGap);
+            // con el panel a 360 y islandH a 300 se solaparía con
+            // los 60 pt de abajo del panel en vez de colgar debajo.
+            // También alimenta islandScreenRect en esquinas.
+            let isJesly = app.chatProvider == .jesly
+            let base: CGFloat = isJesly ? 300 : 240
+            let cap: CGFloat = isJesly ? 360 : 300
+            islandH = min(cap, base + CGFloat(app.chatHistory.count) * 40)
         }
         let visibleH = max(islandH, app.notchHeight)
         let sf = screen.frame

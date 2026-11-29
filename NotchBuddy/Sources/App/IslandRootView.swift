@@ -45,8 +45,21 @@ struct CornerBot: View {
         let (w, fixedH) = islandSize(mode: state.mode, view: state.view, progress: state.uploadProgress,
                                      nw: state.notchWidth, nh: state.notchHeight)
         // The chat grows with the conversation (IslandContainer.chatPromptHeight).
-        let h = state.mode == .expanded && state.view == .prompt
-            ? min(300, 240 + CGFloat(state.chatHistory.count) * 40) : fixedH
+        // Fase 7, sesión 4: con JESLY la misma fórmula que el panel
+        // (base 300 / tope 360) — `h` alimenta a BotPlacement y el
+        // centrado de la nube en botPosition depende de islandH
+        // (.prompt tiene botY nil), y el shift de las esquinas
+        // inferiores es h - box: con el panel a 360 y h a 300 la
+        // nube quedaría 30 pt alta y desanclada de su esquina.
+        let h: CGFloat
+        if state.mode == .expanded && state.view == .prompt {
+            let isJesly = state.chatProvider == .jesly
+            let base: CGFloat = isJesly ? 300 : 240
+            let cap: CGFloat = isJesly ? 360 : 300
+            h = min(cap, base + CGFloat(state.chatHistory.count) * 40)
+        } else {
+            h = fixedH
+        }
         let hidden = state.mode == .expanded && (state.view == .greeting
             || (upload.isActive && [.upload, .uploading, .choose].contains(state.view)))
         BotPlacement(state: state, islandW: w, islandH: h,
@@ -94,8 +107,10 @@ struct IslandContainer: View {
         // "proveedor · modelo" ni la insignia "Vio:". Números a
         // confirmar midiendo en vivo. La misma fórmula vive en
         // IslandWindowController.isBotHit y en
-        // IslandPanel.currentIslandFrame: cambiar los tres o marco,
-        // hit-test y contenido discrepan.
+        // IslandPanel.currentIslandFrame, y (sesión 4) en el `h`
+        // de CornerBot y en VoiceCaptionManager.reposition:
+        // cambiar los cinco o marco, hit-test, contenido, nube y
+        // subtítulos discrepan.
         let isJesly = state.chatProvider == .jesly
         let base: CGFloat = isJesly ? 300 : 240
         let cap: CGFloat = isJesly ? 360 : 300

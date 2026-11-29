@@ -2446,3 +2446,155 @@ JESLY no recorta la línea del modelo ni la insignia. Un
 video de más de 50 MB o un 5.º archivo → aviso visible y no
 se envía. La píldora superior sigue diciendo el nombre de
 la app capturada (contexto), no el modelo: esperado.
+
+## §31 — Fase 7, sesión 4: investigación + contexto de archivo en el chat nativo (2026-11-29)
+
+Sesión 3 VERIFICADA en vivo 2026-11-29 (el drop JESLY
+funciona en el chat nativo; JC: "Funcion le di una imagen").
+
+**1. Lupa de investigación (solo con JESLY).**
+`PromptView` (`IslandViewContent.swift`): botón de lupa junto
+al micrófono, solo cuando `state.chatProvider == .jesly`
+(círculo de 24 pt, hueso `#E8E0D0` con icono oscuro cuando el
+modo está activo; mismo botón que en `JeslyChatView`, a escala
+de esta fila; deshabilitado mientras se envía). Activa
+`AppState.jeslyResearchMode` (en memoria, sin persistir, como
+el modo de `JeslyChatStore`); el placeholder del campo pasa a
+"Investiga en la web…". `sendMessage()` decide: con JESLY +
+modo + sin adjuntos pendientes → investigación; con adjuntos
+pendientes cae al chat normal (como en `JeslyChatView`); el
+`promptContext` no se usa para investigar (es una pregunta web;
+el contexto de archivo es para el chat).
+- `ClaudeService.chat()` gana el parámetro `research: Bool =
+  false` (único llamador: `PromptView.sendMessage`); tras el
+  chequeo de DemoEngine y solo con JESLY, `if research { await
+  chatResearch(...); return }`. Con otro proveedor no se llega
+  (la lupa no existe), y si se llegara caería al chat normal.
+- `chatResearch` (privada) es el espejo de
+  `JeslyChatStore.sendResearch`: `client.investigate(pregunta:
+  query, provider: state.jeslyChatProvider)` (nil = Automático);
+  `.thinking` mientras espera + `state.jeslyResearching = true`
+  (la vista muestra "Investigando en la web… puede tardar unos
+  segundos.", como en la vista separada); la respuesta se añade
+  como `ChatMessage` de asistente con texto,
+  `provider`/`model` reales y `research`; si falla, el mensaje
+  "No pude investigar. \(error.localizedDescription)" — nunca
+  una respuesta inventada y nunca `showError` (que sacaría al
+  usuario a `.note`). No toca `conversationMessages`. La
+  investigación NO se puede cancelar en vuelo (no hay task que
+  cortar: el envío es un `await` sin streaming, igual que en la
+  vista separada).
+
+**2. `ChatMessageMetaView` compartida.** Nueva,
+`JeslyIsland/Views/ChatMessageMetaView.swift`: sub-línea
+"proveedor · modelo", insignia "Vio:" y bloque de investigación
+(cabecera "Investigación · fuente · resumen · día", fuentes como
+`Link` con su fecha y ✓/! según verificación, páginas no
+leídas), porte verbatim de `JeslyChatView` (Fase 5, sesión 2).
+La usan `ChatBubble` y `JeslyChatView` (antes duplicaban las
+~10 líneas de modelo + insignia y el bloque entero de
+investigación; la sesión 2 dejó la extracción para esta sesión
+justo por esto). El llamador la incluye solo cuando el mensaje
+tiene meta: propiedad nueva `hasJeslyMeta` en `ChatMessage`
+(`AppState.swift`) y en `JeslyChatMessage`
+(`JeslyChatStore.swift`). Los demás proveedores dejan los campos
+en nil y la vista no se incluye.
+
+**3. Contexto de archivo/ventana en `chatJesly`.**
+`chat()` ya recibía `context` y lo pasaba; la sesión 2 lo
+ignoraba para JESLY. Ahora `chatJesly(query:context:state:
+attachments:)` lo aplica con estas reglas (diseño §27):
+- `.window` → prefijo "Contexto — App: \(app), Ventana:
+  \(title)" (+ ", URL: \(url)" si la hay), antepuesto al mensaje
+  con "\n\n" (mismo texto que el nativo).
+- `.file` de texto → contenido inlinado como "Contenido de
+  \(name):\n\(texto)", tope **24.000 caracteres**; si se pasa, se
+  recorta a los primeros 24.000 y el aviso va en el texto
+  ("(recortado a los primeros 24.000 caracteres de N)") y en
+  `state.jeslyDropNotice` (la misma fila ámbar del drop).
+- `.file` imagen/video → adjunto (`ChatAttachment`), mismos
+  límites que el drop: 10 MB imagen / 50 MB video; sin pasar de
+  4 adjuntos en total ni de 1 video por mensaje (si choca, el
+  adjunto se salta y el aviso visible lo dice). `mediaType` por
+  extensión (jpg/jpeg → image/jpeg, png, gif, webp, heic, heif;
+  video → video/mp4, como el drop). Sin texto que anteponer en
+  este caso (como en el chat separado: el adjunto va con la
+  pregunta tal cual).
+- Lo que no es texto ni imagen/video (p. ej. PDF) no tiene
+  adjunto en `/v1/chat`: solo llega "Archivo: \(name)" y el
+  aviso "No pude leer el contenido de \(name).". Sin URL,
+  también solo el nombre.
+- La lectura es síncrona en el actor principal, como el drop
+  (máx. 50 MB desde disco local).
+- **El contexto se incluye SOLO la primera vez que se envía con
+  JESLY tras cambiar** (`lastJeslyContextKey` en
+  `ClaudeService`, clave "window:app:título:url" o
+  "file:nombre:url", reseteada en `clearConversation()`): como
+  el nativo, que lo manda solo con el primer mensaje porque la
+  conversación lo arrastra. Aquí la marca es el cambio de
+  contexto, y hace falta porque `promptContext` **nunca se
+  limpia** (grep: 0 hits de `promptContext = nil` en el árbol;
+  solo se reemplaza al soltar otro archivo o capturar otra
+  ventana) — sin la marca, un archivo soltado se reenviaría en
+  cada turno hasta que JC soltara otro. Con la marca: soltar un
+  archivo → el siguiente mensaje lo usa una vez; los siguientes
+  ya no; soltar otro distinto → lo usa una vez. La investigación
+  no marca el contexto (no lo usa): el siguiente chat normal sí
+  lo usa.
+
+**4. Altura: los dos sitios restantes SE UNIFICAN.** La sesión
+3 dejó dos sitios con la fórmula vieja y esta sesión los auditó
+leyendo `botPosition` y el uso de `islandH` en cada uno (no se
+cambió ninguno a ciegas):
+- `IslandRootView.swift:49` (`CornerBot`, la `h` que se pasa a
+  `BotPlacement`): **UNIFICADA.** `.prompt` tiene `botY: nil`
+  (`IslandTypes.swift:315`), así que `botPosition` centra la
+  nube en vertical con `islandH` (`cy = 42 + (islandH - 42 -
+  84) / 2 + 42`); con el panel a 360 y `h` a 300 la nube
+  quedaría 30 pt alta. Además el `shift` de las esquinas
+  inferiores es `h - box` y debe seguir la altura real del
+  panel. Misma fórmula JESLY (base 300 / tope 360).
+- `VoiceCaptionManager.swift:232` (`reposition`): **UNIFICADA.**
+  El subtítulo cuelga justo bajo la isla (`offset = visibleH +
+  notchGap`, con `visibleH = max(islandH, notchHeight)`); con
+  el panel a 360 y `islandH` a 300 se solaparía con los 60 pt
+  de abajo del panel en vez de colgar debajo. También alimenta
+  `islandScreenRect` en esquinas. Misma fórmula JESLY.
+- Ya no queda ningún sitio con la fórmula vieja (grep 0 de
+  `min(300, 240` en código): la fórmula JESLY vive ahora en **5
+  sitios** (chatPromptHeight, isBotHit, currentIslandFrame,
+  CornerBot, VoiceCaptionManager). El comentario de
+  `chatPromptHeight` se actualizó de 3 a 5 sitios.
+
+**Verificación sin compilar:** balance 0 en los 8 archivos
+(escáner Swift-aware con interpolación); lupa solo con JESLY
+(grep: 1 hit de `magnifyingglass` en `IslandViewContent.swift`,
+dentro del `if state.chatProvider == .jesly`); `research` se
+renderiza por la misma vista en `ChatBubble` y en
+`JeslyChatView` (grep: 2 usos de `ChatMessageMetaView(`);
+fórmula vieja 0 hits; `showError` 0 llamadas reales en las
+rutas JESLY nuevas (los 2 hits son comentarios); `chat()`
+tiene un único llamador; `JeslyAPIClient.swift` sin tocar (se
+usa tal cual: `chat` e `investigate` ya existían). No se afirma
+que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).**
+```bash
+cd ~/Downloads/jesly-island
+git stash
+git pull
+cd NotchBuddy && xcodegen && open NotchBuddy.xcodeproj
+# En Xcode: Shift+Cmd+K, Cmd+B (BUILD SUCCEEDED), Cmd+R
+```
+Con proveedor JESLY: tocar la lupa (junto al micrófono) y
+preguntar algo con respuesta verificable (p. ej. "¿Quién ganó
+el último Clásico?") → "Investigando en la web…" y respuesta +
+fuentes como enlaces (con su fecha y ✓/!). Con adjuntos
+pendientes (imagen soltada) la lupa no investiga: cae al chat
+normal. Soltar un archivo de texto como contexto (arrastrarlo
+al chat con otro proveedor, que es el camino nativo) y cambiar
+a JESLY → la respuesta lo usa; un segundo mensaje ya no lo
+reenvía; soltar otro archivo distinto → lo usa una vez. Con
+proveedor Anthropic la lupa no está (ni investiga). La nube
+sigue en su sitio (también en esquina, si la isla vive ahí) y
+los subtítulos de voz cuelgan bajo la isla sin solaparse.

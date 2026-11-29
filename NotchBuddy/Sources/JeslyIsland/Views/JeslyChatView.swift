@@ -107,56 +107,20 @@ struct JeslyChatView: View {
                                             .font(.system(size: 13.5))
                                             .foregroundStyle(Color(hex: "#F5F6F8"))
                                             .textSelection(.enabled)
-                                        // Modelo REAL de la respuesta, solo
-                                        // en respuestas de JESLY y solo si
-                                        // la API lo devolvió.
-                                        if message.role == .jesly,
-                                           let model = message.model, !model.isEmpty {
-                                            let provider = message.provider ?? ""
-                                            Text(provider.isEmpty ? model : "\(provider) · \(model)")
-                                                .font(.system(size: 11))
-                                                .foregroundStyle(Color(hex: "#8E939C"))
-                                        }
-                                        // Insignia de visión, solo cuando
-                                        // la respuesta trae `vision` (ojos).
-                                        if message.role == .jesly,
-                                           let badge = message.visionBadge, !badge.isEmpty {
-                                            Text(badge)
-                                                .font(.system(size: 11))
-                                                .foregroundStyle(Color(hex: "#8E939C"))
-                                        }
-                                        // Fuentes de la investigación
-                                        // profunda (Fase 5, sesión 2):
-                                        // la respuesta ya trae el
-                                        // informe en formato fijo; aquí
-                                        // las fuentes son enlaces que
-                                        // se pueden abrir, con su fecha
-                                        // y si se verificó o no.
-                                        if message.role == .jesly,
-                                           let research = message.research {
-                                            VStack(alignment: .leading, spacing: 3) {
-                                                Text("Investigación · \(research.fuente) · \(research.sourcesSummary) · \(research.consultationDay)")
-                                                    .font(.system(size: 11))
-                                                    .foregroundStyle(Color(hex: "#8E939C"))
-                                                ForEach(Array(research.fuentes.enumerated()), id: \.offset) { _, source in
-                                                    if let url = URL(string: source.url) {
-                                                        Link(destination: url) {
-                                                            HStack(spacing: 4) {
-                                                                Image(systemName: source.verificada ? "checkmark.circle" : "exclamationmark.circle")
-                                                                    .font(.system(size: 10))
-                                                                Text("\(source.titulo) — \(source.fecha)")
-                                                                    .font(.system(size: 11))
-                                                            }
-                                                            .foregroundStyle(Color(hex: "#8AB4F8"))
-                                                        }
-                                                    }
-                                                }
-                                                if !research.paginasFallidas.isEmpty {
-                                                    Text("\(research.paginasFallidas.count) página\(research.paginasFallidas.count == 1 ? "" : "s") no se \(research.paginasFallidas.count == 1 ? "pudo leer" : "pudieron leer") y \(research.paginasFallidas.count == 1 ? "quedó" : "quedaron") sin verificar.")
-                                                        .font(.system(size: 11))
-                                                        .foregroundStyle(Color(hex: "#8E939C"))
-                                                }
-                                            }
+                                        // Meta de JESLY (Fase 7, sesión 4):
+                                        // vista compartida con el chat nativo
+                                        // (ChatBubble): sub-línea "proveedor ·
+                                        // modelo", insignia "Vio:" y bloque de
+                                        // investigación con las fuentes como
+                                        // enlaces. Solo en respuestas de JESLY
+                                        // y solo si el mensaje trae meta.
+                                        if message.role == .jesly, message.hasJeslyMeta {
+                                            ChatMessageMetaView(
+                                                provider: message.provider,
+                                                model: message.model,
+                                                visionBadge: message.visionBadge,
+                                                research: message.research
+                                            )
                                         }
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)

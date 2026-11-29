@@ -69,6 +69,15 @@ final class AppState: ObservableObject {
     @Published var jeslyPendingAttachments: [JeslyDroppedFile] = []
     @Published var jeslyDropNotice: String? = nil
 
+    // Fase 7, sesión 4: modo investigar en el chat nativo (lupa
+    // junto al micrófono, solo con proveedor JESLY). No
+    // persistidos, como el modo de JeslyChatStore: el envío con
+    // la lupa va por POST /v1/investigar en vez de por el chat;
+    // jeslyResearching lo dice en la vista mientras espera (la
+    // investigación no se puede cancelar en vuelo).
+    @Published var jeslyResearchMode: Bool = false
+    @Published var jeslyResearching: Bool = false
+
     // Sound enabled — persisted
     @Published var soundEnabled: Bool = true {
         didSet { UserDefaults.standard.set(soundEnabled, forKey: "soundEnabled") }
@@ -1012,4 +1021,11 @@ struct ChatMessage: Identifiable, Equatable {
     var model: String? = nil
     var visionBadge: String? = nil
     var research: JeslyResearchResult? = nil
+
+    /// Tiene meta de JESLY que mostrar (ChatMessageMetaView:
+    /// sub-línea "proveedor · modelo", insignia "Vio:" o bloque
+    /// de investigación).
+    var hasJeslyMeta: Bool {
+        !(model ?? "").isEmpty || !(visionBadge ?? "").isEmpty || research != nil
+    }
 }

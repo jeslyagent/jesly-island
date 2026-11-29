@@ -1741,3 +1741,87 @@ correcta y la línea "ollama-local · qwen3:8b" debajo).
   respuesta larga sin recortar la línea del modelo; vídeo
   >50 MB o 5.º archivo → aviso visible. Detalle en
   README-FASE2.md §30.
+
+### Fase 7, sesión 4 — Investigación + contexto de archivo en el chat nativo (2026-11-29)
+
+Sesión 3 VERIFICADA en vivo 2026-11-29 (el drop JESLY funciona
+en el chat nativo; JC: "Funcion le di una imagen").
+
+- **Lupa de investigación** (`IslandViewContent.swift`,
+  `PromptView`): botón junto al micrófono, SOLO con proveedor
+  JESLY (círculo hueso cuando el modo está activo, como en
+  `JeslyChatView`, a escala de la fila: 24 pt). Activa
+  `AppState.jeslyResearchMode` (en memoria, sin persistir, como
+  en `JeslyChatStore`); el placeholder pasa a "Investiga en la
+  web…". El envío con la lupa va por `POST /v1/investigar`
+  (`ClaudeService.chatResearch`, espejo de
+  `JeslyChatStore.sendResearch`: proveedor elegido, nil =
+  Automático; respuesta con `provider`/`model` reales +
+  `research`; error → "No pude investigar. …", nunca `showError`
+  ni respuesta inventada). Con adjuntos pendientes la lupa cae al
+  chat normal; el `promptContext` no se usa para investigar. La
+  investigación no se puede cancelar en vuelo;
+  `jeslyResearching` muestra "Investigando en la web… puede
+  tardar unos segundos." mientras espera. `chat()` gana el
+  parámetro `research: Bool = false` (único llamador:
+  `PromptView.sendMessage`); la ruta va tras DemoEngine y solo
+  con JESLY.
+- **`ChatMessageMetaView`** (nueva,
+  `JeslyIsland/Views/ChatMessageMetaView.swift`): vista compartida
+  entre `ChatBubble` y `JeslyChatView` — sub-línea "proveedor ·
+  modelo", insignia "Vio:" y bloque de investigación (cabecera +
+  fuentes como `Link` con fecha y verificación + páginas no
+  leídas), porte verbatim de la vista separada. El llamador la
+  incluye solo con `hasJeslyMeta` (propiedad nueva en
+  `ChatMessage` y en `JeslyChatMessage`).
+- **Contexto de archivo/ventana en `chatJesly`**
+  (`ClaudeService.swift`): `.window` → prefijo "Contexto — App:
+  …, Ventana: …" (+ URL) antepuesto al mensaje. `.file` de texto
+  → contenido inlinado (tope 24.000 caracteres; si se pasa, se
+  recorta y el aviso va en el texto y en `jeslyDropNotice`).
+  `.file` imagen/video → adjunto (mismos límites que el drop:
+  10 MB imagen / 50 MB video; sin pasar de 4 adjuntos ni de 1
+  video por mensaje; mediaType por extensión). Lo que no es texto
+  ni imagen/video (p. ej. PDF) no tiene adjunto en `/v1/chat`:
+  solo llega el nombre y el aviso visible. Sin URL, también solo
+  el nombre. **El contexto se incluye SOLO la primera vez que se
+  envía con JESLY tras cambiar** (`lastJeslyContextKey` en
+  `ClaudeService`, reseteada en `clearConversation`): como el
+  nativo, que lo manda solo con el primer mensaje — y aquí hace
+  falta la marca porque `promptContext` nunca se limpia (0 hits
+  de `promptContext = nil` en el árbol), así que sin ella un
+  archivo soltado se reenviaría en cada turno.
+- **Altura: LOS DOS SITIOS RESTANTES SE UNIFICAN.** La sesión 3
+  dejó dos sitios con la fórmula vieja y esta sesión los auditó
+  leyendo `botPosition` y el uso de `islandH`:
+  - `IslandRootView.swift:49` (`CornerBot`, la `h` que se pasa a
+    `BotPlacement`): UNIFICADA. `.prompt` tiene `botY: nil`
+    (`IslandTypes.swift:315`), así que `botPosition` centra la
+    nube en vertical con `islandH`; con el panel a 360 y `h` a
+    300 la nube quedaría 30 pt alta. Además el `shift` de las
+    esquinas inferiores es `h - box` y debe seguir la altura
+    real del panel. Misma fórmula JESLY (base 300 / tope 360).
+  - `VoiceCaptionManager.swift:232` (`reposition`): UNIFICADA.
+    El subtítulo cuelga justo bajo la isla (`offset = visibleH
+    + notchGap`); con el panel a 360 y `islandH` a 300 se
+    solaparía con los 60 pt de abajo del panel. También alimenta
+    `islandScreenRect` en esquinas. Misma fórmula JESLY.
+  Ya no queda ningún sitio con la fórmula vieja (grep 0): la
+  fórmula JESLY vive ahora en 5 sitios (chatPromptHeight,
+  isBotHit, currentIslandFrame, CornerBot, VoiceCaptionManager).
+  El comentario de `chatPromptHeight` se actualizó a 5 sitios.
+- Sin tocar `JeslyAPIClient.swift` (se usa tal cual: `chat` e
+  `investigate` ya existían). Balance 0 en los 8 archivos
+  (escáner Swift-aware con interpolación); `showError` 0 llamadas
+  reales en las rutas JESLY nuevas (solo comentarios); lupa solo
+  con JESLY (grep); `research` se renderiza por la misma vista en
+  `ChatBubble` y en `JeslyChatView` (grep).
+- Verificación: con JESLY, tocar la lupa y preguntar algo con
+  respuesta verificable → "Investigando en la web…" y respuesta +
+  fuentes como enlaces (con su fecha y ✓/!); con adjuntos
+  pendientes la lupa no investiga (cae al chat normal); soltar un
+  archivo de texto como contexto → la respuesta lo usa (y un
+  segundo mensaje ya no lo reenvía; soltar otro archivo distinto
+  sí lo usa una vez); con Anthropic la lupa no está. La nube sigue
+  en su sitio (esquinas incluidas) y los subtítulos de voz cuelgan
+  bajo la isla. Detalle en README-FASE2.md §31.

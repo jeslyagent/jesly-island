@@ -1504,14 +1504,51 @@ struct PromptView: View {
                         .padding(.horizontal, 10)
                 }
 
+                // Fase 7, sesión 4: la investigación tarda más que
+                // un chat normal (varias búsquedas + descarga de
+                // páginas); la vista lo dice mientras espera, como
+                // en JeslyChatView.
+                if state.jeslyResearching {
+                    Text("Investigando en la web… puede tardar unos segundos.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color(hex: "#8E939C"))
+                        .padding(.horizontal, 10)
+                }
+
                 HStack(spacing: 8) {
-                    TextField(state.chatHistory.isEmpty ? String(localized: "Ask me anything…") : String(localized: "Continue…"), text: $text)
+                    TextField(state.chatProvider == .jesly && state.jeslyResearchMode ? "Investiga en la web…" : (state.chatHistory.isEmpty ? String(localized: "Ask me anything…") : String(localized: "Continue…")), text: $text)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
                         .focused($focused)
                         // No Writing Tools button on the island's fields: it lands near the notch (#936).
                         .writingToolsBehavior(.disabled)
                         .onSubmit { sendMessage() }
+
+                    // Fase 7, sesión 4: lupa de investigación, solo
+                    // con proveedor JESLY (mismo botón que en
+                    // JeslyChatView, a escala de esta fila). Activa el
+                    // modo investigar: el envío va por POST
+                    // /v1/investigar en vez de por el chat. Con
+                    // adjuntos pendientes cae al chat normal
+                    // (sendMessage lo decide); con otro proveedor la
+                    // lupa no existe. La investigación no se puede
+                    // cancelar en vuelo.
+                    if state.chatProvider == .jesly {
+                        Button {
+                            state.jeslyResearchMode.toggle()
+                        } label: {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(state.jeslyResearchMode ? Color(hex: "#0B0C0E") : Color(hex: "#8E939C"))
+                                .frame(width: 24, height: 24)
+                                .background(state.jeslyResearchMode ? Color(hex: "#E8E0D0") : Color.clear)
+                                .clipShape(Circle())
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(state.stateOverride != nil)
+                        .help(state.jeslyResearchMode ? "Investigando en la web: toca para volver al chat" : "Investigar en la web (con fuentes)")
+                    }
 
                     // Dictate instead of typing (on-device speech recognition when available)
                     Button {
@@ -1622,9 +1659,16 @@ struct PromptView: View {
             state.jeslyPendingAttachments = []
             state.jeslyDropNotice = nil
         }
+        // Fase 7, sesión 4: modo investigar (lupa) solo con JESLY
+        // y sin adjuntos pendientes — con adjuntos cae al chat
+        // normal, como en JeslyChatView. El contexto de archivo /
+        // ventana no se usa para investigar (es una pregunta web;
+        // el contexto es para el chat).
+        let isResearch = state.chatProvider == .jesly
+            && state.jeslyResearchMode && attachments.isEmpty
         state.stateOverride = .thinking
         Task {
-            await ClaudeService.shared.chat(query: query, context: state.promptContext, state: state, attachments: attachments)
+            await ClaudeService.shared.chat(query: query, context: state.promptContext, state: state, attachments: attachments, research: isResearch)
             await MainActor.run { focused = true }
         }
     }
@@ -1852,31 +1896,22 @@ struct ChatBubble: View {
                                         .foregroundColor(Color(hex: "#F5A524"))
                                 }
                                 #endif
-                                // Fase 7, sesión 2: meta de JESLY
-                                // (chat unificado). Solo aparece cuando
-                                // el mensaje la trae (respuestas de
+                                // Fase 7, sesión 4: meta de JESLY
+                                // (chat unificado) por la vista compartida
+                                // con el chat separado (JeslyChatView):
+                                // sub-línea "proveedor · modelo",
+                                // insignia "Vio:" y bloque de investigación
+                                // con las fuentes como enlaces. Solo aparece
+                                // cuando el mensaje la trae (respuestas de
                                 // JESLY); los demás proveedores dejan
-                                // provider/model/visionBadge en nil.
-                                // Misma pinta que JeslyChatView (11 pt
-                                // gris #8E939C). La vista compartida
-                                // ChatMessageMetaView queda para la
-                                // sesión 4, cuando ChatBubble gane
-                                // también el bloque de investigación:
-                                // duplicar estas ~10 líneas cuesta
-                                // menos que refactorizar la vista
-                                // separada, ya verificada.
-                                if message.role == .assistant,
-                                   let model = message.model, !model.isEmpty {
-                                    let provider = message.provider ?? ""
-                                    Text(provider.isEmpty ? model : "\(provider) · \(model)")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(Color(hex: "#8E939C"))
-                                }
-                                if message.role == .assistant,
-                                   let badge = message.visionBadge, !badge.isEmpty {
-                                    Text(badge)
-                                        .font(.system(size: 11))
-                                        .foregroundColor(Color(hex: "#8E939C"))
+                                // provider/model/visionBadge/research en nil.
+                                if message.role == .assistant, message.hasJeslyMeta {
+                                    ChatMessageMetaView(
+                                        provider: message.provider,
+                                        model: message.model,
+                                        visionBadge: message.visionBadge,
+                                        research: message.research
+                                    )
                                 }
                             }
                         }
