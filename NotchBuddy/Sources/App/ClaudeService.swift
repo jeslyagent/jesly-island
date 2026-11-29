@@ -216,10 +216,12 @@ final class ClaudeService {
     func clearConversation() {
         conversationMessages = []
         // Fase 7, sesión 4: con la conversación nueva, el contexto
-        // de JESLY vuelve a mandarse con el primer mensaje (como
-        // el nativo, que lo manda solo con conversationMessages
-        // vacío).
+        // de JESLY vuelve a mandarse con el primer mensaje.
+        // Fase 7, sesión 8: el nativo también resetea su marca
+        // (lastNativeContextKey), así que el contexto se vuelve a
+        // mandar con el primer mensaje de la conversación nueva.
         lastJeslyContextKey = nil
+        lastNativeContextKey = nil
         #if !APPSTORE
         relayHistory = []
         #endif
@@ -383,8 +385,13 @@ final class ClaudeService {
         // Build user content for this turn
         var userContent: [[String: Any]] = []
 
-        // Add file/window context on first message only
-        if conversationMessages.isEmpty, let context = context {
+        // Fase 7, sesión 8: el contexto se manda cuando CAMBIA
+        // desde la última vez enviado (espejo del mecanismo JESLY
+        // de la sesión 4), no solo con el primer mensaje: soltar
+        // un archivo a mitad de conversación antes no llegaba al
+        // modelo aunque el chip se quedara visible.
+        if let context, Self.contextKey(for: context) != lastNativeContextKey {
+            lastNativeContextKey = Self.contextKey(for: context)
             switch context {
             case .window(let app, let title, let url):
                 var text = "Context — App: \(app), Window: \(title)"
@@ -437,10 +444,9 @@ final class ClaudeService {
     /// chat (sesión 3) llegan aquí y se pasan tal cual.
     /// `context` (archivo/ventana, sesión 4): se incluye SOLO la
     /// primera vez que se envía con JESLY tras cambiar el contexto
-    /// (ver `lastJeslyContextKey`) — como el nativo, que lo manda
-    /// solo con el primer mensaje porque la conversación lo
-    /// arrastra; aquí no hay conversación acumulada en el cliente
-    /// y `promptContext` nunca se limpia, así que reenviarlo en
+    /// (ver `lastJeslyContextKey`) — el nativo tiene su propia
+    /// marca espejo (`lastNativeContextKey`, sesión 8) porque
+    /// `promptContext` nunca se limpia, así que reenviarlo en
     /// cada turno mandaría el archivo entero una y otra vez.
     /// `.file` de texto se inlina (tope 24.000 caracteres, con
     /// aviso si se recorta); `.file` imagen/video va como adjunto
@@ -452,7 +458,7 @@ final class ClaudeService {
         var message = query
         var allAttachments = attachments
         if let context {
-            let key = Self.jeslyContextKey(for: context)
+            let key = Self.contextKey(for: context)
             if key != lastJeslyContextKey {
                 lastJeslyContextKey = key
                 let parts = Self.jeslyContextParts(context: context, state: state, pending: allAttachments)
@@ -523,14 +529,24 @@ final class ClaudeService {
     /// (ver `chatJesly`): `promptContext` nunca se limpia en el
     /// árbol (no hay ningún `promptContext = nil`), así que sin
     /// esta marca un archivo soltado se reenviaría en cada turno.
-    /// Se resetea con la conversación (`clearConversation`), como
-    /// el nativo, que vuelve a mandar el contexto con el primer
-    /// mensaje de la conversación nueva.
+    /// Se resetea con la conversación (`clearConversation`); el
+    /// nativo tiene su propia marca espejo (`lastNativeContextKey`,
+    /// sesión 8).
     private var lastJeslyContextKey: String?
+
+    /// Espejo nativo del mecanismo JESLY (Fase 7, sesión 8):
+    /// clave del último `promptContext` ya enviado por las ramas
+    /// API nativas (Anthropic y OpenAI-compatible). Sin esta marca
+    /// el contexto solo se mandaba con el primer mensaje
+    /// (`conversationMessages.isEmpty`) y un archivo soltado a
+    /// mitad de conversación nunca llegaba al modelo aunque el
+    /// chip se quedara visible. Se resetea con la conversación
+    /// (`clearConversation`).
+    private var lastNativeContextKey: String?
 
     /// Clave de un contexto para comparar si cambió: ventana por
     /// app + título + URL; archivo por nombre + URL.
-    private static func jeslyContextKey(for context: PromptContext) -> String {
+    private static func contextKey(for context: PromptContext) -> String {
         switch context {
         case .window(let app, let title, let url):
             return "window:\(app):\(title):\(url ?? "")"
@@ -673,7 +689,10 @@ final class ClaudeService {
             msgs.append(simplified)
         }
         var userText = query
-        if conversationMessages.isEmpty, let ctx = context {
+        // Fase 7, sesión 8: como en la rama Anthropic — el contexto
+        // se manda cuando cambia, no solo con el primer mensaje.
+        if let ctx = context, Self.contextKey(for: ctx) != lastNativeContextKey {
+            lastNativeContextKey = Self.contextKey(for: ctx)
             switch ctx {
             case .window(let app, let title, let url):
                 var prefix = "Context — App: \(app), Window: \(title)"

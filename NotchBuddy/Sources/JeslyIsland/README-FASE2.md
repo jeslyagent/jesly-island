@@ -2733,6 +2733,12 @@ existiendo (su retirada es la sesión 6).
 Sesión 5 VERIFICADA en vivo 2026-11-29 (voz unificada; pill
 pendiente de confirmar con un toque).
 
+**Sesión 6 VERIFICADA en vivo 2026-11-29 (JC: «funciona bien
+igual»):** 3 commits (`8360d125` + borrados `4f48fdbc` y
+`085ffc69`, HEAD final `085ffc69`); el chat unificado sigue
+igual tras la limpieza (incl. la pill, que abre el chat
+nativo).
+
 **1. Borrados (los hace el agente principal, un commit por
 archivo).** `JeslyChatView.swift` (454 l.) y
 `JeslyChatStore.swift` (207 l.) — la vista y el store del chat
@@ -2782,3 +2788,170 @@ contexto de archivo una sola vez. La vista separada ya no
 existe: no hay forma de abrirla (la pill abre el chat nativo).
 Si el pull trae un error de archivo no encontrado tras el
 borrado, regenerar con `xcodegen` y limpiar antes de compilar.
+
+**Sesión 6 VERIFICADA en vivo 2026-11-29 (JC: «funciona bien
+igual»).**
+
+## §34 — Fase 7, sesión 7: retest pasos 9–13 + regresión nativa (2026-11-29)
+
+Retest en vivo en el chat unificado, sin construir nada nuevo.
+Pasos 9–13 de la Fase 6 y regresión nativa.
+
+- **Paso 9 (ojos) VERIFICADO:** soltar imagen en el chat con
+  JESLY → responde correctamente y sale la insignia «Vio:»
+  (en captura: «Vio: gemini / gemini-3.5-flash-lite»).
+- **Paso 10 (workflows/habilidades/recordatorios) VERIFICADO:**
+  las 3 secciones cargan sin error (listas vacías);
+  recordatorio «Recuérdame mañana a las 9 que revise el
+  fork» → «te avisaré el lunes, 30 de noviembre, 09:00»,
+  fila en pendiente con Hecho/Borrar.
+- **Paso 11 (investigación):** ya verificado con la lupa.
+- **Paso 12 (cuentas + resumen diario) VERIFICADO:** cuentas
+  sin cuentas, carga bien; resumen diario «Ver el de hoy»
+  muestra el informe real (propuestas 0, pendientes 1, hoy 0,
+  recuerdos 0).
+- **Paso 13 (limpieza) VERIFICADO:** regla «Siempre» (mac ·
+  propuesta) revocada, desapareció de la lista.
+- **Regresión nativa — Ollama VERIFICADO:** conectado en
+  Ajustes (`http://127.0.0.1:11434`), proveedor Ollama:
+  «hola» → respuesta nativa con modelo `qwen3:8b` (sin chip
+  JESLY ni «Oye JESLY»). El «hola» anterior por JESLY ·
+  Local (Ollama) NO contaba como Ollama nativo.
+- **Regresión nativa — Qwen sin clave VERIFICADO:** «Qwen
+  API key missing. Configure it in Settings.» (su error de
+  siempre, sin respuesta y sin sacar del chat).
+- **Regresión nativa — dictado VERIFICADO (JC: «si lo hace
+  bien»):** con otro proveedor activo, mantener el
+  micrófono transcribe en la caja sin que JESLY hable.
+- **Regresión nativa — drop con otro proveedor: FALLO REAL,
+  diagnóstico CONFIRMADO:** con Ollama, soltar
+  `prueba-contexto-D.txt` pone el chip del archivo, pero al
+  preguntar «¿cuál es el animal favorito del proyecto?» el
+  modelo responde «No tengo información… ya que no se ha
+  proporcionado contexto». Causa en código:
+  `chatOpenAICompatible` (y la rama Anthropic) solo
+  anteponen el contexto `if conversationMessages.isEmpty` —
+  solo en el PRIMER mensaje de la conversación. Primera
+  prueba de confirmación inválida: el «+» de la isla abre
+  la vista `.upload`, no una conversación nueva (la nueva es
+  **Cmd+K** → `clearConversation`). Retest correcto con
+  Cmd+K → soltar el archivo ANTES de escribir nada →
+  «El animal favorito del proyecto AVENCEX-7 es el colibrí,
+  según el contenido del archivo proporcionado.» El chip
+  visible a mitad de conversación es engañoso: el contenido
+  nunca llega. **Arreglo pendiente (sesión futura):**
+  mandar el contexto cuando CAMBIA (como la sesión 4 con
+  JESLY), no solo con historial vacío. Archivos de prueba
+  A/B/C/D borrados del Escritorio.
+- **Regresión nativa — Anthropic con clave:** no probado (JC
+  no tiene clave).
+- **HALLAZGO:** la isla muestra el aviso de actualización de
+  upstream «Ya salió Coucou 0.7.0 — Tienes la 0.6.2».
+  **NO aplicar:** reemplazaría la app por el upstream sin
+  JESLY. Tocar «Más tarde». Pendiente: desactivar o
+  reorientar el chequeo de actualizaciones del fork.
+
+**Sesión 7 CERRADA 2026-11-29. Fase 6 y Fase 7 CERRADAS.**
+
+## §35 — Fase 7, sesión 8: fix — contexto nativo cuando cambia (2026-11-29)
+
+**El bug y su evidencia en vivo.** En el chat nativo, soltar
+un archivo a mitad de conversación muestra el chip del
+archivo pero su contenido nunca llega al modelo: el modelo
+responde «No tengo información… ya que no se ha
+proporcionado contexto». Causa: el contexto solo se
+anteponía `if conversationMessages.isEmpty` (solo el primer
+mensaje de la conversación), en la rama Anthropic y en
+`chatOpenAICompatible`. Confirmado en vivo en la sesión 7:
+con Cmd+K (conversación nueva) + soltar el archivo ANTES de
+escribir nada, el modelo sí responde con el contenido («el
+colibrí»). El «+» de la isla NO es conversación nueva (abre
+la vista `.upload`); la nueva es Cmd+K →
+`clearConversation()`.
+
+**Diseño (espejo de la sesión 4).** El mecanismo JESLY ya
+existía y es la referencia exacta: `lastJeslyContextKey` +
+`jeslyContextKey(for:)` (ventana por app+título+URL; archivo
+por nombre+URL) + reset en `clearConversation()`; en
+`chatJesly`, si la clave cambió se guarda y se incluyen las
+partes, si es igual no se reenvía. La sesión 8 aplica el
+mismo patrón a las dos ramas API nativas, con su propia
+marca (`lastNativeContextKey`) para no mezclar estados:
+JESLY y nativo guardan su clave por separado; cambiar de
+proveedor no hace que el nativo crea que el contexto ya se
+mandó por JESLY, ni al revés.
+
+**Cambios (solo 1 archivo de código:
+`NotchBuddy/Sources/App/ClaudeService.swift`).**
+
+1. `jeslyContextKey(for:)` renombrado a `contextKey(for:)`
+   (nombre neutro) y su único llamador en `chatJesly`
+   actualizado. Junto a `lastJeslyContextKey` se añadió
+   `private var lastNativeContextKey: String?` con comentario
+   que lo describe como espejo nativo del mecanismo JESLY
+   para las dos ramas API.
+2. Rama Anthropic en `chat()` (~línea 393): `if
+   conversationMessages.isEmpty, let context = context {`
+   → `if let context, Self.contextKey(for: context) !=
+   lastNativeContextKey {` + guardar la clave. El `switch`
+   interior queda verbatim (`.window` → texto de contexto;
+   `.file` → `readFileAsBlock` + «File: \<nombre\>»).
+3. `chatOpenAICompatible` (~línea 694): mismo cambio por
+   clave, con la lógica interior verbatim (`.window` →
+   prefijo; `.file` local con texto inlinado tope 24.000 /
+   binarios solo nombre; no local → solo nombre).
+4. `clearConversation()` (~línea 224): `lastNativeContextKey
+   = nil` junto al reset de `lastJeslyContextKey`, con
+   comentario.
+
+**Qué NO se tocó y por qué.** `chatJesly` (salvo el renombre
+de su llamador a `contextKey`), `chatResearch`, y
+`chatThroughSubscription`: la vía de suscripción CLI tiene
+su propio `relayHistory` y su aislamiento `readDir`, con el
+mismo patrón de primer mensaje pero mecanismo distinto —
+fuera de alcance. Tampoco `JeslyAPIClient.swift` (bug del
+multipart local; el fix `e495700` solo está en el remoto),
+`JeslyDropHandler.swift`, `FileDropHandler` /
+`FileDropView.swift`, vistas, pills, hooks,
+`JeslyModels.swift`, `AppState.swift`, `project.yml` ni
+workflows.
+
+**Semántica de error (aceptada, igual que JESLY).** La clave
+se guarda al incluir el contexto, antes de la llamada; si la
+llamada falla y se hace `conversationMessages.removeLast()`,
+la clave queda puesta: el reintento no reenvía el archivo.
+El modelo lo tiene en el historial visible solo si llegó.
+No se intenta corregirlo.
+
+**Verificación sin compilar.** Balance 0 (escáner
+Swift-aware) en `ClaudeService.swift`; 0 restos de
+`conversationMessages.isEmpty, let context` /
+`conversationMessages.isEmpty, let ctx` en las dos ramas;
+`contextKey(for:)` con 5 expresiones en 3 sitios
+(`chatJesly` 1, Anthropic 2, OpenAI-compatible 2) + 1
+definición; `lastNativeContextKey` con 1 declaración, 1
+reset en `clearConversation`, 2 escrituras y 2 lecturas; 0
+`showError` nuevos; `JeslyAPIClient.swift` sin tocar (diff
+vacío). No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).**
+```bash
+cd ~/Downloads/jesly-island
+git stash
+git pull
+cd NotchBuddy && xcodegen && open NotchBuddy.xcodeproj
+# En Xcode: Shift+Cmd+K, Cmd+B (BUILD SUCCEEDED), Cmd+R
+```
+Con proveedor Ollama activo: (1) REGRESIÓN: Cmd+K, soltar
+el archivo de prueba primero, preguntar por su contenido →
+debe responder con el contenido (como antes). (2) EL FIX:
+SIN Cmd+K, en esa misma conversación, soltar un archivo
+DISTINTO y preguntar por su contenido → ahora DEBE
+responder con el contenido del nuevo archivo (antes decía
+«no tengo información»). (3) SIN resends: preguntar algo
+más sin soltar nada → responde normal, sin que el archivo
+se reenvíe (el modelo lo tiene en el historial). (4) JESLY
+intacto: cambiar a JESLY, soltar un archivo, preguntar →
+responde con el contenido una sola vez, como en la sesión
+4. Los archivos de prueba los crea el agente principal en
+el Escritorio de la Mac de JC en ese momento.
