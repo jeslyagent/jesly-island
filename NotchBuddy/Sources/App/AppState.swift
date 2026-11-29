@@ -58,6 +58,17 @@ final class AppState: ObservableObject {
     /// The session a file is dragged over in the island (its task id): dropped, it goes into that session's prompt.
     @Published var dropSessionTarget: String? = nil
 
+    // Fase 7, sesión 3: archivos soltados en el chat nativo con
+    // proveedor JESLY, listos para enviar como adjuntos (ojos).
+    // No persistidos: viven solo hasta el envío (sendMessage los
+    // convierte a [ChatAttachment] y los limpia, como
+    // JeslyChatView). Los límites (10 MB imagen / 50 MB video /
+    // máx. 4 / 1 video) los valida JeslyDropHandler antes de
+    // añadirlos; jeslyDropNotice es el aviso visible cuando un
+    // archivo no pasa.
+    @Published var jeslyPendingAttachments: [JeslyDroppedFile] = []
+    @Published var jeslyDropNotice: String? = nil
+
     // Sound enabled — persisted
     @Published var soundEnabled: Bool = true {
         didSet { UserDefaults.standard.set(soundEnabled, forKey: "soundEnabled") }

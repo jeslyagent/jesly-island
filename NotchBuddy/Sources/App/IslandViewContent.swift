@@ -1473,6 +1473,37 @@ struct PromptView: View {
                 }
                 .padding(.horizontal, 10)
 
+                // Fase 7, sesión 3: archivos pendientes de JESLY
+                // (ojos) + aviso de límite. Solo con proveedor JESLY;
+                // con otro proveedor no hay adjuntos pendientes.
+                if state.chatProvider == .jesly && !state.jeslyPendingAttachments.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(state.jeslyPendingAttachments) { file in
+                            Label(file.name, systemImage: file.kind == "video" ? "film" : "photo")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color(hex: "#F5F6F8"))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(Color.white.opacity(0.06))
+                                .clipShape(Capsule())
+                        }
+                        Spacer()
+                        Button("Quitar") {
+                            state.jeslyPendingAttachments = []
+                            state.jeslyDropNotice = nil
+                        }
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color(hex: "#8E939C"))
+                    }
+                    .padding(.horizontal, 10)
+                }
+                if state.chatProvider == .jesly, let notice = state.jeslyDropNotice {
+                    Text(notice)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color(hex: "#F5A524"))
+                        .padding(.horizontal, 10)
+                }
+
                 HStack(spacing: 8) {
                     TextField(state.chatHistory.isEmpty ? String(localized: "Ask me anything…") : String(localized: "Continue…"), text: $text)
                         .textFieldStyle(.plain)
@@ -1521,6 +1552,26 @@ struct PromptView: View {
             .padding(.bottom, 14)
         }
         .padding(.bottom, 10)
+        .overlay {
+            // Fase 7, sesión 3: marco punteado mientras se arrastra
+            // un archivo con JESLY. El arrastre ya no cambia a la
+            // vista .upload (Plan B), así que el chat necesita su
+            // propia señal de que el drop va a JESLY.
+            if state.fileDragOver && state.chatProvider == .jesly {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(Color(hex: "#E8E0D0").opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                    .overlay {
+                        Text("Suelta para enviar a JESLY")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Color(hex: "#E8E0D0"))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Color.black.opacity(0.55))
+                            .clipShape(Capsule())
+                    }
+                    .padding(6)
+            }
+        }
         .onAppear { focused = true }
         .onChange(of: state.view) { _, view in
             if view == .prompt {
@@ -1559,9 +1610,21 @@ struct PromptView: View {
         text = ""
         focused = false
         state.chatHistory.append(ChatMessage(role: .user, content: query))
+        // Fase 7, sesión 3: con JESLY, los archivos soltados van
+        // como adjuntos (ojos). Se convierten y se limpian al enviar,
+        // como en JeslyChatView; con otro proveedor no hay adjuntos
+        // pendientes. Sin texto no se envía (el botón ya lo impide):
+        // mandar solo la imagen queda para después.
+        let attachments: [ChatAttachment] = state.chatProvider == .jesly
+            ? state.jeslyPendingAttachments.map { ChatAttachment(kind: $0.kind, mediaType: $0.mediaType, data: $0.data.base64EncodedString()) }
+            : []
+        if state.chatProvider == .jesly {
+            state.jeslyPendingAttachments = []
+            state.jeslyDropNotice = nil
+        }
         state.stateOverride = .thinking
         Task {
-            await ClaudeService.shared.chat(query: query, context: state.promptContext, state: state)
+            await ClaudeService.shared.chat(query: query, context: state.promptContext, state: state, attachments: attachments)
             await MainActor.run { focused = true }
         }
     }

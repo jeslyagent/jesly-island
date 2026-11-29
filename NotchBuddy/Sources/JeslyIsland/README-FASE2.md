@@ -2345,3 +2345,104 @@ seguir. Proveedor Qwen sin clave → el viejo "Qwen API key
 missing" sigue apareciendo. Anthropic y Ollama responden como
 antes. Cambiar de JESLY a Anthropic a mitad de conversación
 no mezcla contextos (Anthropic no ve los turnos de JESLY).
+
+## §30 — Fase 7, sesión 3: chrome JESLY en PromptView + altura + drop (2026-11-29)
+
+Sesión 2 VERIFICADA en vivo 2026-11-29 (BUILD SUCCEEDED; el
+chat nativo responde por la API de JESLY con la identidad
+correcta y la línea "ollama-local · qwen3:8b" debajo).
+
+**1. Drop con JESLY: Plan B (el Plan A no puede funcionar).**
+`FileDropNSView` cubre toda la ventana y su `onDragEntered`
+(IslandWindowController) publica `.hookExpand` con `.upload`,
+así que el chat se desmonta ANTES de soltar y un `.onDrop` en
+`PromptView` nunca dispararía (hallazgo de §26, confirmado
+releyendo el código: no se puso `.onDrop` — 0 hits en
+`IslandViewContent.swift` — porque sería código muerto).
+- `App/IslandWindowController.swift`: guarda en
+  `onDragEntered` — con vista `.prompt` y proveedor JESLY no
+  se publica `.hookExpand` (el chat se queda; `fileDragOver`
+  sí queda en true para el marco punteado). Rama en
+  `onFilesDropped` (tras correo y antes de la sesión/nativa)
+  — con `.prompt` + JESLY el drop va a `JeslyDropHandler` y
+  no a `FileDropHandler.handle`. Con otro proveedor, el camino
+  actual intacto (`FileDropHandler.handle` sigue en su sitio;
+  `SessionDrop.hit` solo vale con vista `.upload`, así que la
+  sesión no puede robar un drop JESLY).
+- `JeslyIsland/JeslyDropHandler.swift` (nuevo): convierte los
+  `[URL]` del drop en `JeslyDroppedFile` pendientes en
+  `AppState.jeslyPendingAttachments` (no persistidos). Mismos
+  límites del servidor que en `JeslyChatView`, validados ANTES
+  de añadir: imagen 10 MB, video 50 MB, máx. 4, 1 video;
+  `mediaType` igual que en el chat separado ("image/png" /
+  "video/mp4"); lo que no es imagen ni video se ignora con el
+  aviso "Solo imágenes y videos." Sin animación de subida, sin
+  sonido, sin cambiar de vista. La lectura es síncrona en el
+  actor principal (máx. 50 MB desde disco local).
+- `App/AppState.swift`: `jeslyPendingAttachments` +
+  `jeslyDropNotice` (aviso visible de límite).
+- `App/IslandViewContent.swift` (`PromptView`): fila de chips
+  pendientes (nombre + icono foto/film, botón "Quitar") y
+  aviso de límite en ámbar, solo con JESLY; marco punteado
+  hueso + "Suelta para enviar a JESLY" mientras
+  `fileDragOver` con JESLY; `sendMessage()` convierte los
+  pendientes a `[ChatAttachment]` y los limpia al enviar
+  (como `JeslyChatView`). Sin texto no se envía (el botón ya
+  lo impide): mandar solo la imagen queda para después.
+- `App/ClaudeService.swift`: `chat()` gana el parámetro
+  `attachments: [ChatAttachment] = []` (único llamador:
+  `PromptView.sendMessage`) y lo pasa a `chatJesly` (el
+  parámetro ya existía desde la sesión 2).
+
+**2. Altura: TRES sitios, no dos.** El diseño (§27) decía dos,
+pero la fórmula `min(300, 240 + chatHistory.count * 40)` vive
+en tres: `IslandContainer.chatPromptHeight`
+(`IslandRootView.swift:90`, la maestra del marco SwiftUI),
+`isBotHit` y `IslandPanel.currentIslandFrame`
+(`IslandWindowController`). Los tres quedaron con la misma
+fórmula nueva: con JESLY base 300 / tope 360 (las respuestas
+llegan enteras y son largas, para que la burbuja no recorte
+la línea "proveedor · modelo" ni la insignia "Vio:"); si no,
+240/300 como antes. Números a confirmar midiendo en vivo.
+La fórmula vieja ya no existe en ningún sitio (grep 0).
+
+**3. La píldora "Muse": es el ContextChip, no el modelo.**
+Leído en el código, no inventado: la única píldora en la
+parte superior de `PromptView` es `ContextChip`
+(`IslandViewContent.swift:4510`), que muestra el nombre de
+la app/ventana capturada como contexto
+(`WindowContextCapture.captureActive`, la app que JC tenía
+delante al abrir la pestaña del chat; `TabButton` la captura
+cuando `promptContext == nil`). No hay ningún literal "Muse"
+en el código ni en las cadenas: es el nombre localizado de
+esa app. Por eso no cambia al cambiar de proveedor: es
+contexto, no modelo. Comportamiento esperado; NO se toca.
+(La sesión 4 cablea ese `promptContext` en `chatJesly`.)
+
+**Verificación sin compilar:** balance 0 en los 6 archivos
+(escáner Swift-aware); fórmula idéntica en los 3 sitios;
+`FileDropHandler.handle` intacto para los demás proveedores;
+`JeslyAPIClient.swift` sin tocar (la base local sigue con el
+bug del multipart, remoto: `e495700`). No se afirma que
+compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).**
+```bash
+cd ~/Downloads/jesly-island
+git stash
+git pull
+cd NotchBuddy && xcodegen && open NotchBuddy.xcodeproj
+# En Xcode: Shift+Cmd+K, Cmd+B (BUILD SUCCEEDED), Cmd+R
+```
+Con proveedor JESLY: arrastrar una imagen al chat → marco
+punteado hueso + "Suelta para enviar a JESLY" mientras se
+arrastra; al soltar, chip pendiente visible con el nombre y
+el chat NO cambia a la tarjeta de subida. Escribir algo y
+Enviar → respuesta con la insignia "Vio: <proveedor> /
+<modelo>" real debajo. Arrastrar con proveedor Anthropic →
+el archivo llega como contexto del chat nativo (tarjeta de
+subida de siempre), sin chips JESLY. Una respuesta larga de
+JESLY no recorta la línea del modelo ni la insignia. Un
+video de más de 50 MB o un 5.º archivo → aviso visible y no
+se envía. La píldora superior sigue diciendo el nombre de
+la app capturada (contexto), no el modelo: esperado.

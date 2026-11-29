@@ -142,6 +142,17 @@ final class IslandWindowController: NSWindowController {
                     NotificationCenter.default.post(name: .botMorphTo, object: CGFloat(1))
                     return
                 }
+                // Fase 7, sesión 3 (Plan B, §26): con el chat nativo en
+                // proveedor JESLY, el arrastre NO cambia a la vista
+                // .upload — eso desmontaría el chat antes de soltar y
+                // el drop nunca llegaría a JESLY. El archivo va a los
+                // chips pendientes (JeslyDropHandler, en
+                // onFilesDropped) y el chat se queda en pantalla.
+                // fileDragOver ya quedó en true arriba: PromptView lo
+                // usa para el marco punteado.
+                if AppState.shared.view == .prompt && AppState.shared.chatProvider == .jesly {
+                    return
+                }
                 // enterZone sets isActive=true BEFORE hookExpand triggers re-render,
                 // so IslandContainer sees isActive=true when state.view becomes .upload.
                 UploadSequenceEngine.shared.enterZone(x: iLoc.x, y: iLoc.y)
@@ -187,6 +198,15 @@ final class IslandWindowController: NSWindowController {
                 // Dropped on a session: into its prompt.
                 if let target = AppState.shared.dropSessionTarget {
                     SessionDrop.send(urls, to: target, state: AppState.shared)
+                    return
+                }
+                // Fase 7, sesión 3 (Plan B): con el chat nativo en
+                // proveedor JESLY, el archivo NO es contexto del
+                // prompt nativo: va a los chips pendientes de JESLY
+                // (ojos) y el chat se queda. Con otro proveedor, el
+                // camino de siempre (FileDropHandler.handle).
+                if AppState.shared.view == .prompt && AppState.shared.chatProvider == .jesly {
+                    JeslyDropHandler.handle(urls: urls, state: AppState.shared)
                     return
                 }
                 #endif
@@ -1492,9 +1512,16 @@ final class IslandWindowController: NSWindowController {
         // Chat view resizes dynamically — must match IslandContainer.chatPromptHeight
         let islandH: CGFloat
         if s.mode == .expanded && s.view == .prompt {
-            let base: CGFloat = 240
+            // Fase 7, sesión 3: con JESLY base 300 / tope 360 (las
+            // respuestas llegan enteras y son largas); si no,
+            // 240/300. Misma fórmula que chatPromptHeight y que
+            // IslandPanel.currentIslandFrame, o marco y hit-test
+            // discrepan.
+            let isJesly = s.chatProvider == .jesly
+            let base: CGFloat = isJesly ? 300 : 240
+            let cap: CGFloat = isJesly ? 360 : 300
             let perMsg: CGFloat = 40
-            islandH = min(300, base + CGFloat(s.chatHistory.count) * perMsg)
+            islandH = min(cap, base + CGFloat(s.chatHistory.count) * perMsg)
         } else {
             islandH = fixedH
         }
@@ -1628,9 +1655,14 @@ final class IslandPanel: NSPanel {
                                       progress: s.uploadProgress, nw: nw, nh: nh)
         let h: CGFloat
         if s.mode == .expanded && s.view == .prompt {
-            let base: CGFloat = 240
-            let perMsg: CGFloat = 40
-            h = min(300, base + CGFloat(s.chatHistory.count) * perMsg)
+            // Fase 7, sesión 3: con JESLY base 300 / tope 360 (las
+            // respuestas llegan enteras y son largas); si no,
+            // 240/300. Misma fórmula que chatPromptHeight y que
+            // isBotHit, o marco y hit-test discrepan.
+            let isJesly = s.chatProvider == .jesly
+            let base: CGFloat = isJesly ? 300 : 240
+            let cap: CGFloat = isJesly ? 360 : 300
+            h = min(cap, base + CGFloat(s.chatHistory.count) * 40)
         } else {
             h = fixedH
         }

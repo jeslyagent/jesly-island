@@ -322,7 +322,7 @@ final class ClaudeService {
 
     // MARK: - Chat (multi-turn, natural text + web search)
 
-    func chat(query: String, context: PromptContext?, state: AppState) async {
+    func chat(query: String, context: PromptContext?, state: AppState, attachments: [ChatAttachment] = []) async {
         if DemoEngine.shared.isActive {
             state.stateOverride = .thinking
             await DemoEngine.shared.streamChatResponse(for: query)
@@ -336,7 +336,7 @@ final class ClaudeService {
         // proveedor ni por showError (que sacaría al usuario a la
         // vista .note).
         if state.chatProvider == .jesly {
-            await chatJesly(query: query, state: state)
+            await chatJesly(query: query, state: state, attachments: attachments)
             return
         }
         var query = query

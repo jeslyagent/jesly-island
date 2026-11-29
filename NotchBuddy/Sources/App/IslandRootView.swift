@@ -88,9 +88,18 @@ struct IslandContainer: View {
     private let closeEase  = Animation.timingCurve(0.45, 0, 0.2, 1, duration: 0.34)
 
     private var chatPromptHeight: CGFloat {
-        let base: CGFloat = 240
-        let perMsg: CGFloat = 40
-        return min(300, base + CGFloat(state.chatHistory.count) * perMsg)
+        // Fase 7, sesión 3: con JESLY base 300 / tope 360 — las
+        // respuestas llegan enteras (sin streaming) y son largas;
+        // más alto da sitio a la burbuja sin recortar la línea
+        // "proveedor · modelo" ni la insignia "Vio:". Números a
+        // confirmar midiendo en vivo. La misma fórmula vive en
+        // IslandWindowController.isBotHit y en
+        // IslandPanel.currentIslandFrame: cambiar los tres o marco,
+        // hit-test y contenido discrepan.
+        let isJesly = state.chatProvider == .jesly
+        let base: CGFloat = isJesly ? 300 : 240
+        let cap: CGFloat = isJesly ? 360 : 300
+        return min(cap, base + CGFloat(state.chatHistory.count) * 40)
     }
 
     /// Pixels the content must be pushed down to clear the concave ear transparent area.
