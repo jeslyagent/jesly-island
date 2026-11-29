@@ -109,16 +109,19 @@ final class MacUpdater: ObservableObject {
 
     // MARK: - Schedule
 
-    /// At launch: a first look 30 s in, then every hour (a GitHub call only every 6 h).
+    /// JESLY fork: the upstream check is OFF. At launch Coucou used to
+    /// look at Louis-CFM/coucou releases 30 s in and then every hour,
+    /// and a newer release opened the "New version" card. That update
+    /// would replace this app with upstream Coucou — no JESLY — so the
+    /// fork never checks: no timer, no first tick, no consent question,
+    /// no fetch. `check(manual:)` below is guarded the same way, so the
+    /// Settings "Check now" button and toggle cannot trigger it either.
+    /// `latest` therefore stays nil, `hintActive` stays false, and the
+    /// island never opens on `.update`. The card, the router case and
+    /// the Settings section stay in place (dead, reachable only if a
+    /// future session re-enables the check, e.g. against the fork's own
+    /// releases).
     func start() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.tick(launch: true) }
-        timer?.invalidate()
-        let t = Timer(timeInterval: 3600, repeats: true) { _ in
-            Task { @MainActor in MacUpdater.shared.tick() }
-        }
-        t.tolerance = 300
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
     }
 
     private func tick(launch: Bool = false) {
@@ -166,6 +169,12 @@ final class MacUpdater: ObservableObject {
     // MARK: - Check
 
     func check(manual: Bool) async {
+        // JESLY fork: never fetch upstream releases (see start()). The
+        // Settings "Check now" button and the toggle call here; both
+        // become inert on purpose — no request, no comparison, no state
+        // change — so the notice can never be produced from any entry
+        // point, automatic or manual.
+        return
         guard !busy, lastCheck != .checking else { return }
         lastCheck = .checking
         var req = URLRequest(url: MacUpdate.releasesURL)

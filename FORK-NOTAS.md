@@ -2080,3 +2080,80 @@ de código).
   escrituras + 2 lecturas; 0 `showError` nuevos. No se
   afirma que compila: solo la Mac lo confirma. Detalle y
   plan de verificación en vivo en README-FASE2.md §35.
+
+**VERIFICADA en vivo 2026-11-29 (JC: «respondio diciendo
+que es un perro llamado rocky»).** El primer intento corrió
+con JESLY activo (chip «JESLY · Local (Ollama)») y el modelo
+respondió con el contexto viejo D (colibrí): con JESLY, un
+.txt no cambia el contexto por diseño («Solo imágenes y
+videos») — no era el fix. El segundo intento corrió con
+Ollama tras Cmd+K + soltar E: «el flan» (regresión OK). El
+tercer intento, sin borrar el chat, soltó F y preguntó por
+la mascota → «un perro llamado Rocky»: **el fix funciona**.
+Incidencia en el camino: JC probó primero sin haber hecho
+el pull — `git log` mostraba HEAD `085ffc6` (sesión 6), sin
+`beccaa5a`; tras el pull + build, el paso 2 pasó. Lección:
+ante «solo funciona si borras el chat», comprobar el HEAD
+antes de diagnosticar el fix. Archivos de prueba E y F
+borrados del Escritorio tras la verificación. Paso 3
+verificado 19:03 AST («qué día es hoy» sin soltar nada →
+respuesta normal, sin reenviar el archivo; el chip seguía
+en F). Paso 4 cubierto sin prueba dedicada: el build nuevo
+compila y la respuesta de las 19:03 llegó por JESLY en el
+build nuevo.
+
+### Fase 7, sesión 9 — Quitar el aviso de actualización a Coucou 0.7.0 (2026-11-29)
+
+JC ordenó quitarlo: la isla mostraba «Ya salió Coucou
+0.7.0 — Memory · Tienes la 0.6.2» (Actualizar ahora /
+Novedades / Más tarde) y aplicar esa actualización
+reemplazaría la app por el Coucou original sin JESLY. El
+fork se queda en 0.6.2 a propósito.
+
+Cómo funcionaba: `AppDelegate` → `MacUpdater.shared.start()`
+al arrancar (primer `tick` a los 30 s + timer cada hora) →
+sin consentimiento, tarjeta de pregunta `.asking`; con
+consentimiento, `check()` hacía GET a
+`api.github.com/repos/Louis-CFM/coucou/releases` y si había
+versión más nueva, `announceIfFree()` abría la tarjeta
+`.available` (1 vez/día por versión) y `latest` activaba el
+icono azul, `defaultView()` en `.update` y la entrada del
+menú. Entradas manuales: interruptor y «Comprobar ahora»
+en Ajustes → General → Actualizaciones.
+
+Cambios (solo `NotchBuddy/Sources/App/MacUpdater.swift`, 2
+ediciones): `start()` → no-op con comentario (sin tick, sin
+timer, sin pregunta, sin fetch); `check(manual:)` →
+`return` inmediato antes del `guard` y del fetch (el botón
+de Ajustes y el interruptor quedan inertes a propósito).
+El cuerpo del fetch queda tras el `return` (inalcanzable,
+para una futura reactivación). Con esto `latest` queda en
+nil siempre: ni tarjeta, ni icono azul, ni `.update` en
+`defaultView()`, ni entrada del menú.
+
+NO tocado: `MacUpdate.swift`, `MacUpdateViews.swift`
+(tarjeta y sección de Ajustes quedan, muertas),
+`IslandViewContent.swift` (caso `.update`),
+`IslandWindowController.swift`, `AppDelegate.swift`,
+`WhatsNew.swift`/`WhatsNewViews.swift`/`whats-new.json`
+(el «Novedades» local es otro flujo y el fork no cambia de
+versión), `JeslyAPIClient.swift` (diff vacío), pills,
+hooks, chat, propuestas. No se reorientó el chequeo a los
+releases del fork (`jeslyagent/jesly-island`): opción
+posterior anotada en §36 — exigiría cambiar owner/repo,
+requisito de firma (bundle id y team id de Louis) e
+instalación, no solo la URL.
+
+Verificación sin compilar: balance 0 con escáner
+Swift-aware en `MacUpdater.swift` (120/120, 9/9, 187/187);
+diff solo con las 2 ediciones; llamadores confirmados
+(`AppDelegate:374` → `start()`; `MacUpdateViews.swift:133`
+→ `check(manual: true)`); `releasesURL` solo dentro del
+cuerpo inalcanzable de `check()`. Posibles warnings (no
+errores): código inalcanzable tras el `return` y miembros
+privados ahora sin uso (`tick`, `askIfFree`,
+`announceIfFree`, `timer`). No se afirma que compila: solo
+la Mac lo confirma. Plan de verificación en vivo en
+README-FASE2.md §36 (que el aviso no aparezca al arrancar,
+a los 30 s ni al cabo de un rato; si estaba en pantalla,
+desaparece tras reiniciar; «Comprobar ahora» no hace nada).

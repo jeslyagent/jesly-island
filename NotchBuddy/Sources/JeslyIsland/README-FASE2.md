@@ -2955,3 +2955,129 @@ intacto: cambiar a JESLY, soltar un archivo, preguntar →
 responde con el contenido una sola vez, como en la sesión
 4. Los archivos de prueba los crea el agente principal en
 el Escritorio de la Mac de JC en ese momento.
+
+**VERIFICADA en vivo 2026-11-29 (JC).** Archivos: E
+(«El postre favorito del proyecto AVENCEX-7 es el flan.»)
+y F («La mascota del proyecto AVENCEX-7 es un perro llamado
+Rocky.»). (1) REGRESIÓN PASS: con Ollama, Cmd+K + E →
+«el flan». (2) EL FIX PASS: sin borrar el chat, F →
+«un perro llamado Rocky» (JC: «respondio diciendo que es
+un perro llamado rocky»). Dos falsos negativos antes del
+PASS: el primer intento corrió con JESLY activo y el modelo
+respondió con el contexto viejo D (colibrí) — con JESLY, un
+.txt no cambia el contexto por diseño («Solo imágenes y
+videos»); y JC probó primero sin haber hecho el pull
+(`git log` mostraba HEAD `085ffc6`, sin `beccaa5a`) — tras
+el pull + build, el paso 2 pasó. Lección: ante «solo
+funciona si borras el chat», comprobar el HEAD antes de
+diagnosticar el fix. Paso (3) VERIFICADO 19:03 AST: «qué
+día es hoy» sin soltar nada → respuesta normal, sin
+reenviar el archivo (el chip seguía en F). Paso (4)
+cubierto sin prueba dedicada: el build nuevo compila (el
+renombre a `contextKey` es consistente por tipado — si no,
+no compilaría) y la respuesta de las 19:03 llegó por JESLY
+en el build nuevo («ollama-local · qwen3:8b» debajo). E y F
+borrados del Escritorio tras la verificación.
+
+## §36 — Fase 7, sesión 9: aviso de actualización a Coucou 0.7.0, quitado (2026-11-29)
+
+**El aviso y por qué había que quitarlo.** La isla mostraba
+«Ya salió Coucou 0.7.0 — Memory · Tienes la 0.6.2» con
+Actualizar ahora / Novedades / Más tarde. El fork se queda
+en 0.6.2 a propósito: aplicar esa actualización descargaría
+el Coucou original desde GitHub y reemplazaría la app
+instalada, perdiendo todo el fork (JESLY). JC ordenó
+quitar el aviso para que no vuelva a aparecer nunca.
+
+**Cómo funcionaba el chequeo.** `MacUpdater` (solo build
+GitHub, `#if !APPSTORE`):
+- `AppDelegate` llama `MacUpdater.shared.start()` al
+  arrancar. `start()` programaba un primer `tick` a los 30 s
+  y un `Timer` cada hora.
+- `tick`: sin consentimiento (`updateCheckConsent` nil),
+  `askIfFree()` abría la tarjeta de pregunta (`.asking`,
+  vista `.update`); con consentimiento, `check()` hacía
+  `GET https://api.github.com/repos/Louis-CFM/coucou/releases?per_page=20`
+  y `MacUpdate.latest()` elegía el release Mac más nuevo
+  (tag `vX.Y.Z` con `Coucou.zip`).
+- Si era más nuevo que la versión local,
+  `announceIfFree()` mostraba la tarjeta `.available` (una
+  vez al día como máximo por versión) y `latest` quedaba
+  guardado: `hintActive` ponía azul el icono de la barra de
+  menú, `defaultView()` abría la isla en `.update` primero y
+  el menú mostraba la entrada de actualización.
+- Entradas manuales: el interruptor y el botón «Comprobar
+  ahora» de Ajustes → General → Actualizaciones
+  (`UpdateSettingsSection`, `setEnabled` / `check(manual:
+  true)`).
+
+**Cambios (solo 1 archivo de código:
+`NotchBuddy/Sources/App/MacUpdater.swift`).**
+
+1. `start()` → no-op con comentario: sin primer tick, sin
+   timer, sin pregunta de consentimiento, sin fetch. La
+   firma se mantiene (AppDelegate la sigue llamando).
+2. `check(manual:)` → `return` inmediato con comentario,
+   antes del `guard` y del fetch: el botón «Comprobar ahora»
+   y el interruptor de Ajustes quedan inertes a propósito —
+   sin petición, sin comparación, sin cambio de estado.
+   El cuerpo original del fetch queda tras el `return`
+   (inalcanzable) para una futura reactivación; el
+   compilador puede avisar de código inalcanzable y de
+   miembros privados ahora sin uso (`tick`, `askIfFree`,
+   `announceIfFree`, `timer`): son warnings, no errores.
+
+Con esto `latest` queda en nil para siempre: `hintActive`
+en false, `defaultView()` nunca devuelve `.update`, la
+entrada del menú queda oculta y la tarjeta no puede
+aparecer por ninguna vía, automática o manual.
+
+**Qué NO se tocó y por qué.** `MacUpdate.swift` (reglas
+puras + URL de upstream: sigue ahí, sin uso), `MacUpdateViews.swift`
+(la tarjeta `UpdateCardView` y la sección de Ajustes quedan
+en su sitio, muertas pero compilando), `IslandViewContent.swift`
+(caso `.update` intacto), `IslandWindowController.swift`
+(`defaultView`), `AppDelegate.swift` (sigue llamando a
+`start()`), `WhatsNew.swift` / `WhatsNewViews.swift` /
+`whats-new.json` (el «Novedades» local es otro flujo: solo
+se muestra cuando la versión que corre es más nueva que la
+última vista, y el fork no cambia de versión; además el
+botón «Novedades» de la tarjeta abría la página de releases
+en el navegador, no la tarjeta local). Tampoco
+`JeslyAPIClient.swift` (intacto), pills, hooks, vistas de
+chat ni propuestas. **No se reorientó el chequeo a los
+releases del fork (`jeslyagent/jesly-island`)**: queda como
+opción posterior, anotada aquí — hacerlo exigiría cambiar
+`MacUpdate.owner`/`repo`, el requisito de firma (bundle id
+y team id de Louis) y el flujo de instalación, no solo la
+URL.
+
+**Verificación sin compilar.** Balance 0 con escáner
+Swift-aware en `MacUpdater.swift` (llaves 120/120,
+corchetes 9/9, paréntesis 187/187); `git diff` de
+`MacUpdater.swift` muestra solo las 2 ediciones;
+`JeslyAPIClient.swift` con diff vacío; llamadores
+confirmados: `AppDelegate:374` → `start()` (no-op),
+`MacUpdateViews.swift:133` → `check(manual: true)`
+(retorno inmediato); caso `.update` del router intacto;
+`releasesURL` solo aparece dentro del cuerpo inalcanzable
+de `check()`. No se afirma que compila: solo la Mac lo
+confirma.
+
+**Verificación en vivo (JC, tras pull + build).**
+```bash
+cd ~/Downloads/jesly-island
+git stash
+git pull
+cd NotchBuddy && xcodegen && open NotchBuddy.xcodeproj
+# En Xcode: Shift+Cmd+K, Cmd+B (BUILD SUCCEEDED), Cmd+R
+```
+Que el aviso NO aparezca: ni al arrancar, ni a los 30 s,
+ni al cabo de un rato (el timer viejo disparaba cada hora),
+ni al abrir la isla (antes se abría en `.update` primero si
+el icono estaba azul). Si el aviso ya estaba en pantalla
+antes del pull, debe desaparecer tras reiniciar la app (la
+fase y `latest` viven solo en memoria). Opcional: en
+Ajustes → General → Actualizaciones, tocar «Comprobar
+ahora»: no debe pasar nada (ni petición, ni tarjeta, ni
+cambio de estado).
