@@ -51,15 +51,10 @@ struct CornerBot: View {
         // (.prompt tiene botY nil), y el shift de las esquinas
         // inferiores es h - box: con el panel a 360 y h a 300 la
         // nube quedaría 30 pt alta y desanclada de su esquina.
-        let h: CGFloat
-        if state.mode == .expanded && state.view == .prompt {
-            let isJesly = state.chatProvider == .jesly
-            let base: CGFloat = isJesly ? 300 : 240
-            let cap: CGFloat = isJesly ? 360 : 300
-            h = min(cap, base + CGFloat(state.chatHistory.count) * 40)
-        } else {
-            h = fixedH
-        }
+        let isJesly = state.chatProvider == .jesly
+        let h: CGFloat = state.mode == .expanded && state.view == .prompt
+            ? min(isJesly ? 360 : 300, (isJesly ? 300 : 240) + CGFloat(state.chatHistory.count) * 40)
+            : fixedH
         let hidden = state.mode == .expanded && (state.view == .greeting
             || (upload.isActive && [.upload, .uploading, .choose].contains(state.view)))
         BotPlacement(state: state, islandW: w, islandH: h,
