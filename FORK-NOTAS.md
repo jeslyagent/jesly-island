@@ -1575,3 +1575,36 @@ atrás 20+ commits, origin/main `3e2a59d`).
 - Retoma: pasos 9–13 en el servidor nuevo (ojos, workflows/
   habilidades/recordatorios, investigación, cuentas+resumen,
   limpieza con revocación de la regla "Siempre" de la D).
+
+### Auditoría del drop: por qué la imagen termina en el chat nativo (2026-11-29, §26)
+
+- Síntoma (paso 9): JC suelta una imagen con el chat de JESLY
+  abierto y la isla lo manda al chat NORMAL de Coucou, que falla
+  por falta de clave de Qwen. Es función automática del sistema,
+  no puntería: el flujo de drop de Coucou gana siempre.
+- Mecanismo (2 manejadores en todo el árbol, ningún otro):
+  `FileDropNSView` (`FileDropView.swift:16`, registrado para
+  `.fileURL`, cubre toda la ventana por encima del hosting,
+  `hitTest` → nil) → `onDragEntered`
+  (`IslandWindowController.swift:136-148`) publica
+  `.hookExpand` con `IslandView.upload` (:148; solo exceptúa el
+  borrador de correo con vista `.mail`) → el observador (:935)
+  pone `state.view = .upload` y el chat de JESLY se desmonta
+  ANTES de soltar → `onFilesDropped` (:173-193) →
+  `FileDropHandler.handle` (`FileDropView.swift:66`):
+  `promptContext = .file(...)` (:75), `view = .uploading`
+  (:122) → `.choose` (:161): el archivo es contexto del prompt
+  NATIVO. El `.onDrop` del chat de JESLY
+  (`JeslyChatView.swift:280`) nunca dispara porque esa vista ya
+  no está en pantalla. El fallo de Qwen después es consecuencia:
+  el destino es el chat nativo sin clave.
+- Corrección NO aplicada (en pausa por decisión de JC
+  2026-11-29): la API de JESLY se unifica en el chat original
+  de Coucou (Fase 7 del fork) — JESLY como proveedor del chat
+  nativo, un solo chat. El drop nativo pasa a ser el destino
+  correcto y el problema desaparece; la corrección diseñada
+  (guardia en `onDragEntered` con vista `.jeslyChat` + puente de
+  URLs por `AppState` a los chips pendientes) queda archivada.
+- Retest del paso 9: en el CHAT UNIFICADO (Fase 7), soltando la
+  imagen en el chat nativo con proveedor JESLY y buscando la
+  insignia "Vio: proveedor / modelo".

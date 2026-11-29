@@ -2012,3 +2012,62 @@ Automático): el chat debe mostrar chips + aviso + zona de soltar
   nuevo — 9 ojos, 10 workflows/habilidades/recordatorios,
   11 investigación, 12 cuentas+resumen, 13 limpieza (incluye
   revocar la regla "Siempre" de la D).
+
+## §26 — Auditoría del drop: por qué la imagen termina en el chat nativo (2026-11-29)
+
+- **Síntoma en vivo (paso 9):** JC suelta una imagen con el chat
+  de JESLY abierto y la isla lo manda al chat NORMAL de Coucou,
+  que además falla ("Qwen API key missing"). JC lo describe como
+  función automática del sistema. Es correcto: no es un error de
+  puntería, es el flujo de drop de Coucou, que es automático y
+  gana siempre.
+- **Mecanismo exacto (2 manejadores de drop en todo el árbol;
+  ningún otro `.onDrop`, `NSDraggingDestination` ni
+  `registerForDraggedTypes` en `NotchBuddy/Sources/`):**
+  1. `NotchBuddy/Sources/App/FileDropView.swift:16` —
+     `FileDropNSView` (subclase AppKit de `NSView`) se registra
+     para el tipo `.fileURL` y cubre TODA la ventana de la isla:
+     es hermano de la vista de SwiftUI (`IslandWindowController
+     .swift:196-197`, añadido después del hosting = por encima en
+     z) y su `hitTest` devuelve nil, así que no interfiere con el
+     ratón pero sí recibe los arrastres. El propio código lo
+     dice: "AppKit routes NSDraggingDestination events to
+     registered views independently of hitTest".
+  2. `IslandWindowController.swift:136-148` — `onDragEntered`:
+     en cuanto el arrastre ENTRA en la ventana (antes de soltar),
+     publica `.hookExpand` con `IslandView.upload` (línea 148;
+     la única excepción es el borrador de correo de voz con la
+     vista `.mail`). El observador (`:935-939`) llama
+     `expand(to: .upload)` → `state.view = .upload`: el chat de
+     JESLY se desmonta y lo reemplaza la vista nativa de subida,
+     ANTES de que el usuario suelte el archivo.
+  3. `IslandWindowController.swift:173-193` — `onFilesDropped`
+     → `FileDropHandler.handle(urls:state:)` (`FileDropView.swift
+     :66`): pone `state.promptContext = .file(...)` (:75) y
+     `state.view = .uploading` (:122) → `.choose` (:161): el
+     archivo queda como contexto del prompt del chat NATIVO.
+  4. El `.onDrop(of: [.image, .movie])` del chat de JESLY
+     (`JeslyChatView.swift:280`, con `handleDrop` → chip
+     pendiente → `POST /v1/chat` con adjuntos) NUNCA llega a
+     disparar: cuando el usuario suelta, esa vista ya no está en
+     pantalla — la cambió el paso 2.
+- **Por qué el chat nativo falla después:** el archivo cae en el
+  prompt nativo con el proveedor Qwen seleccionado y sin clave
+  ("Qwen API key missing. Configure it in Settings."). No es un
+  defecto del drop: es que el destino es el chat nativo, que
+  pide clave directa de proveedor.
+- **Corrección (NO aplicada, en pausa por decisión de JC
+  2026-11-29):** la API de JESLY se unificará en el chat
+  original de Coucou (Fase 7 del fork) — JESLY como proveedor
+  del chat nativo, para que no haya dos chats. Con un solo chat,
+  el drop nativo ES el destino correcto y el problema
+  desaparece: ya no hay un chat de JESLY separado al que robarle
+  el drop. La corrección que se había diseñado (guardia en
+  `onDragEntered` cuando la vista es `.jeslyChat` + puente de
+  URLs por `AppState` hacia los chips pendientes) queda
+  archivada, no implementada: no hacía falta si el chat se
+  unifica.
+- **Retest del paso 9:** se hará en el CHAT UNIFICADO (Fase 7),
+  no en el chat separado de JESLY: soltar la imagen en el chat
+  nativo con proveedor JESLY y buscar la insignia
+  "Vio: proveedor / modelo".
