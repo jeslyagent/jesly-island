@@ -2071,3 +2071,112 @@ Automático): el chat debe mostrar chips + aviso + zona de soltar
   no en el chat separado de JESLY: soltar la imagen en el chat
   nativo con proveedor JESLY y buscar la insignia
   "Vio: proveedor / modelo".
+
+## §27 — Fase 7: JESLY como proveedor del chat nativo (diseño, 2026-11-29)
+
+Decisión JC 2026-11-29: unificar la API de JESLY en el chat
+original de Coucou, un solo chat. Diseño investigado en código
+(no implementado aún).
+
+**Puntos de sutura verificados.** `PromptView`
+(`IslandViewContent.swift:1350`) envía por una sola llamada:
+`ClaudeService.shared.chat(...)` (línea 1564), único llamador.
+El dispatcher (`ClaudeService.swift:325`): DemoEngine → modo
+Mail → `usesSubscription` → Anthropic → resto por
+`chatOpenAICompatible`. Sin clave, esa ruta hace `showError`
+("Qwen API key missing…") y `showError` (`:835`) pone
+`state.view = .note`: saca del chat. **La ruta JESLY no debe
+llamar jamás a `showError`.** `ChatProvider`
+(`IslandTypes.swift:118`): 10 casos; los `switch` exhaustivos
+están en `displayName`/`accentHex`/`defaultModel`/`keychainKey`,
+`subscriptionCLIs` (ChatSubscription.swift:11),
+`fetchModelsIfNeeded` y `activeChatModel` (AppState:151/265),
+`ModelPickerView` (~1700) y el `switch` de `baseURL` en
+`chatOpenAICompatible`. `ModelPickerView` (~1600): chips de
+`allCases` + lista de 260 pt desde
+`AppState.fetchedProviderModels`, cargada por
+`fetchModelsIfNeeded` (locales → `GET /v1/models`; remotos →
+**exige clave**). Historial `state.chatHistory: [ChatMessage]`
+(AppState:431), solo en memoria; `ChatMessage` es
+`{id, role, content}` (11 sitios de construcción).
+`viewLayouts[.prompt]` = 160, pero el tamaño real lo manda una
+fórmula dinámica en `IslandWindowController` en DOS sitios
+(~1490 y ~1627): `h = min(300, 240 + chatHistory.count * 40)`
+en `.prompt` expandido; `isTall` ya incluye `.prompt`.
+Cliente JESLY sin tocar: `JeslyAPIClient.chat` → `POST /v1/chat`
+(sin streaming; respuesta `{text, provider, model, vision?}`);
+`JeslyChatProvider.all`: ollama-local (sin visión), freellmapi
+(visión), groq (sin visión), gemini (visión), openrouter
+(visión). Aviso: la base local sigue con el bug del multipart
+en `JeslyAPIClient.swift` (remoto: `e495700`); la Fase 7 no
+toca ese archivo.
+
+**Diseño.** Un caso nuevo, no un chat nuevo:
+`ChatProvider.jesly` (displayName "JESLY", accent hueso
+`#E8E0D0`, `defaultModel ""`, `keychainKey ""`, `isLocal false`,
+`pillID ""`, `subscriptionCLIs []`). Rama en `ClaudeService.chat()`
+justo después de DemoEngine (antes de Mail, suscripción y
+Anthropic): `if chatProvider == .jesly { await chatJesly(...); return }`.
+`chatJesly` usa `JeslyAPIClient` tal cual: `stateOverride =
+.thinking` mientras espera (sin streaming: la respuesta llega
+entera); agrega `ChatMessage` de asistente con `provider`/`model`
+reales y `visionBadge`; si falla, mensaje "No pude hablar con la
+API. Revisa que esté arrancada." y nunca `showError`; **no toca
+`conversationMessages`** (sin contaminación entre cerebros).
+Selector en dos niveles: lista estática de `JeslyChatProvider.all`
+con "Automático" primera (id `""`); la selección escribe en
+`AppState.jeslyChatProvider` (misma clave UserDefaults
+`com.jesly.island.chatProvider` del chat separado);
+`fetchModelsIfNeeded(.jesly)` pone la lista estática y retorna
+**antes** del chequeo de clave (trampa crítica: con
+`keychainKey == ""` en la rama remota saldría "No API key").
+`ChatMessage` gana 4 campos opcionales (`provider`, `model`,
+`visionBadge`, `research`); `ChatBubble` muestra la sub-línea
+"proveedor · modelo" (11 pt gris) + insignia "Vio:" + bloque de
+investigación con fuentes como `Link` (extraer `ChatMessageMetaView`
+compartida si no cuesta más que duplicar). Lupa solo con JESLY →
+`POST /v1/investigar` (con adjuntos cae al chat). Micrófono según
+proveedor: con JESLY ciclo `VoiceTalker` completo; con los demás,
+dictado nativo. Sin API: mensaje de asistente + texto "La API de
+JESLY no responde…" en el estado vacío, nunca un aviso de Qwen.
+Altura: fórmula en los DOS sitios, base 300 / tope 360 con JESLY
+(a confirmar midiendo en vivo). Drop: `.onDrop` en `PromptView`
+solo con JESLY (mismos límites: 10 MB imagen / 50 MB video /
+máx. 4 / 1 video); con otro proveedor, camino actual
+(`FileDropHandler` → `PromptContext.file`); plan B si SwiftUI no
+le gana al `dropView`: ramificar en `FileDropHandler` por
+proveedor. Transición: `.jeslyChat`, vista, store y pill se quedan
+hasta la sesión 5 (la pill se retargetea a `.prompt` + JESLY);
+retirada en sesión 6 (borrar vista/store/caso/layout/`isTall`/pill,
+salvo decisión de JC). NO se toca: demás proveedores, propuestas,
+sesión, pills (salvo `jesly_chat`), hooks, Ajustes → JESLY,
+workflows/habilidades/recordatorios, servidor.
+
+**Sesiones.** 1: caso `.jesly` + selector (sin envío aún).
+2: envío JESLY por el chat nativo (respuesta + "proveedor ·
+modelo" + Vio; API parada → mensaje sin `.note`; Qwen sin clave
+sigue con su error; Anthropic/Ollama igual). 3: chrome JESLY en
+`PromptView` + altura + drop. 4: investigación y contexto de
+archivo. 5: voz unificada y pill. 6: limpieza (solo tras
+verificar). 7: retest Fase 6 en el chat unificado (paso 9 ojos,
+10 workflows, 11 investigación, 12 cuentas+resumen, 13 limpieza)
++ regresión nativa.
+
+**Riesgos.** (1) Clave vacía: la rama `.jesly` en
+`fetchModelsIfNeeded` debe ir antes del chequeo de clave.
+(2) `showError` saca del chat: auditar que `chatJesly` no lo
+llama en ningún camino. (3) Sin streaming: tres puntos hasta que
+llega la respuesta entera (SSE del servidor sería otra fase).
+(4) Dos sitios de altura: cambiar ambos o marco y hit-test
+discrepan. (5) Precedencia del drop: aplicar el hallazgo de §26.
+(6) Contaminación de contexto: no tocar `conversationMessages`.
+(7) Base local desactualizada (`JeslyAPIClient.swift` con el bug
+del multipart). (8) `chatProvider` persistido: un build viejo
+leerá `"jesly"` como nil y caerá a `.anthropic`.
+
+**Decisiones pendientes de JC (2026-11-29).** 1) ¿JESLY por
+defecto en el chat? 2) ¿La pill JESLY Chat se queda como atajo?
+3) Micrófono con JESLY: ¿ciclo de voz completo o solo dictado?
+4) ¿Historial visible compartido entre proveedores, o se limpia
+al cambiar? Recomendación del diseño: sí por defecto; sí, que se
+quede el atajo; ciclo completo con JESLY; compartir la vista.

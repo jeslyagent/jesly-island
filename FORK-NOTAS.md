@@ -1608,3 +1608,30 @@ atrás 20+ commits, origin/main `3e2a59d`).
 - Retest del paso 9: en el CHAT UNIFICADO (Fase 7), soltando la
   imagen en el chat nativo con proveedor JESLY y buscando la
   insignia "Vio: proveedor / modelo".
+
+### Fase 7 — JESLY como proveedor del chat nativo (diseño, 2026-11-29)
+
+Decisión JC: un solo chat. `ChatProvider.jesly` (hueso
+`#E8E0D0`, sin clave) + rama en `ClaudeService.chat()` antes de
+todo lo nativo, usando `JeslyAPIClient.chat` tal cual (sin
+streaming; `thinking` mientras espera; error como mensaje de
+asistente, nunca `showError` — que saca a `.note`). Selector de
+dos niveles con lista estática (Automático + 5 proveedores) y
+`fetchModelsIfNeeded(.jesly)` antes del chequeo de clave.
+`ChatMessage` + 4 campos opcionales; `ChatBubble` con sub-línea
+"proveedor · modelo" + "Vio:" + bloque de investigación. Lupa
+solo con JESLY; micrófono con ciclo `VoiceTalker` solo con
+JESLY, dictado con los demás. Altura base 300 / tope 360 con
+JESLY (dos sitios de la fórmula). Drop con la precedencia de
+§26 (plan B: ramificar en `FileDropHandler`). El chat separado
+se queda hasta la sesión 5 (pill retargeteada) y se retira en
+la 6. Sesiones: 1 caso+selector, 2 envío, 3 chrome+altura+drop,
+4 investigación+contexto, 5 voz+pill, 6 limpieza, 7 retest
+Fase 6 (pasos 9–13) + regresión nativa. Riesgos: clave vacía,
+`showError`, sin streaming, dos sitios de altura, precedencia
+del drop, contaminación de contexto, base local con el bug del
+multipart. Decisiones pendientes de JC: 1) ¿JESLY por defecto?
+2) ¿Pill como atajo? 3) ¿Voz completa o dictado con JESLY?
+4) ¿Historial compartido entre proveedores? (Recomendación:
+sí, sí, voz completa, compartir.) Detalle en README-FASE2.md
+§27.
