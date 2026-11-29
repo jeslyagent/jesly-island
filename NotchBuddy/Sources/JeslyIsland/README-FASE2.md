@@ -1542,11 +1542,11 @@ propuesta pasa a cancelada y hay que crear otra (paso 3).
 
 **Paso 5 — Aplicar + sesión en vivo (propuesta A).** La tarjeta de
 sesión en vivo muestra "Sesión en vivo", la rama
-`jarvis-test/<id-corto>` y el diff real (archivo +1 −0) con los
+`jesly-test/<id-corto>` y el diff real (archivo +1 −0) con los
 pasos. Tocar **Aplicar**. Debe verse: la tarea pasa a aplicada.
 Comprobar en la terminal (repo JESLY):
-`git branch --list 'jarvis-test/*'` muestra la rama;
-`ls ~/.cache/jarvis/worktrees/<id-corto>/docs/verificacion-fork-2026-11-27.md`
+`git branch --list 'jesly-test/*'` muestra la rama;
+`ls ~/.cache/jesly/worktrees/<id-corto>/docs/verificacion-fork-2026-11-27.md`
 existe; y el checkout principal NO tiene el archivo
 (`test -f docs/verificacion-fork-2026-11-27.md` en la raíz del repo
 debe dar que no existe). Si Aplicar responde 400, leer el motivo:
@@ -1559,11 +1559,11 @@ por defecto: health de 127.0.0.1:3000 y 127.0.0.1:3003) → debe
 verse el resumen del veredicto; un veredicto con fallos llega como
 200 con el informe, no como error. **Publicar** → empuja la rama
 de prueba a GitHub y NUNCA fusiona a main. Comprobar:
-`git branch -r --list 'origin/jarvis-test/*'` muestra la rama, y en
+`git branch -r --list 'origin/jesly-test/*'` muestra la rama, y en
 github.com/jeslyagent/Jesly-agent-ai existe la rama
-`jarvis-test/<id-corto>`. **Revertir** → borra rama + worktree:
-`git branch --list 'jarvis-test/*'` vacío y
-`~/.cache/jarvis/worktrees/<id-corto>` ya no existe. La tarea queda
+`jesly-test/<id-corto>`. **Revertir** → borra rama + worktree:
+`git branch --list 'jesly-test/*'` vacío y
+`~/.cache/jesly/worktrees/<id-corto>` ya no existe. La tarea queda
 en revertida.
 
 **Paso 7 — Chat con modelo real.** Abrir el chat de JESLY (pill
@@ -1981,3 +1981,34 @@ Tras el pull + build en la Mac de JC, la verificación se retoma
 en el **paso 7** (chat: "Hola, ¿qué modelo eres?" con proveedor
 Automático): el chat debe mostrar chips + aviso + zona de soltar
 + mensajes + barra de entrada completa, sin nada cortado.
+
+## §25 — Corrección de docs tras el pull grande del servidor (2026-11-29)
+
+- **Prefijo de rama y worktree:** en todo el plan (§19.3, pasos
+  5–6) y en el resumen de `FORK-NOTAS.md`, `jarvis-test/` →
+  `jesly-test/` y `~/.cache/jarvis/` → `~/.cache/jesly/`.
+  Verificado en el código nuevo: `worktree.ts:56` devuelve
+  `` `jesly-test/${shortId(taskId)}` `` y `:60` une
+  `~/.cache/jesly/worktrees/<id-corto>`.
+- **Aclaración histórica (no reescribir):** la verificación en
+  vivo del 2026-11-27 SÍ usó `jarvis-test/bd3a05f2` y
+  `~/.cache/jarvis/worktrees/bd3a05f2`, porque el servidor viejo
+  (22955ad) tenía ese prefijo. El renombre a `jesly-test` llegó
+  con el commit `e5cc629` (Fase 2, §2 Manos en la Mac) en la
+  línea nueva.
+- **Pull grande del servidor (2026-11-29, opción A de JC):** el
+  remoto se había creado traspasando solo el contenido de
+  22955ad (commit `56d74ea`), sin su historia — por eso no había
+  antepasado común y `git pull` no avanzaba. Se guardó la
+  historia local en la rama `respaldo-22955ad` (89 commits),
+  reset --hard a origin/main `3e2a59d`, stash pop limpio
+  (docker-compose.yml + arrancar/parar-todo.sh), migración
+  `008_connected_accounts.sql` aplicada (CREATE TABLE + INDEX),
+  stack rearrancado (Postgres 5433, Ollama 11434, API 3000,
+  STT 3001, TTS 3002, Web 3003), `/health` ok:true,
+  Execute/Verify/Publish en código y `GET /v1/workflows` = 200
+  (el 404 era del servidor viejo).
+- **Retoma de la verificación:** pasos 9–13 en el servidor
+  nuevo — 9 ojos, 10 workflows/habilidades/recordatorios,
+  11 investigación, 12 cuentas+resumen, 13 limpieza (incluye
+  revocar la regla "Siempre" de la D).

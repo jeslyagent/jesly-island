@@ -1120,8 +1120,8 @@ Detalle completo en `README-FASE2.md` §19.3. Stack con
 crear 4 propuestas por `POST /v1/tasks` (A con parche que crea
 `docs/verificacion-fork-2026-11-27.md`, B/C/D sin parche;
 `agent_id: "mac"`, clave Bearer del `.env` si existe); Permitir →
-Aplicar (rama `jarvis-test/<id-corto>`, worktree en
-`~/.cache/jarvis/worktrees/<id-corto>`, main intacto) → Verificar
+Aplicar (rama `jesly-test/<id-corto>`, worktree en
+`~/.cache/jesly/worktrees/<id-corto>`, main intacto) → Verificar
 (checks locales 3000+3003) → Publicar (push de la rama, nunca
 merge a main) → Revertir (borra rama + worktree); chat con modelo
 real; voz manual + demonio Vosk (`arrancar-wake-word.sh`); ojos
@@ -1553,3 +1553,25 @@ completa, sin nada cortado. Pasos 5-6 ya cerrados (Aplicar y
 Revertir PASS); Ejecutar/Verificar/Publicar y el 404 de
 workflows quedan para el pull grande del servidor (jesly-ia
 atrás 20+ commits, origin/main `3e2a59d`).
+
+### Corrección de docs tras el pull grande del servidor (2026-11-29)
+
+- Prefijo de rama y worktree en el plan (§19.3 pasos 5–6) y en
+  el resumen de arriba: `jarvis-test/` → `jesly-test/` y
+  `~/.cache/jarvis/` → `~/.cache/jesly/` (verificado en
+  `worktree.ts:56` y `:60` del código nuevo).
+- Aclaración histórica: la verificación en vivo del 2026-11-27
+  SÍ usó `jarvis-test/bd3a05f2` (servidor viejo 22955ad); el
+  renombre a `jesly-test` llegó con el commit `e5cc629`.
+- Pull grande (opción A de JC): el remoto se creó traspasando
+  solo el contenido de 22955ad (`56d74ea`), sin historia — sin
+  antepasado común, el pull no avanzaba. Historia local guardada
+  en `respaldo-22955ad` (89 commits); reset --hard a origin/main
+  `3e2a59d`; stash pop limpio; migración
+  `008_connected_accounts.sql` aplicada; stack rearrancado
+  (API 3000 PID 4114); `/health` ok:true; Execute/Verify/Publish
+  en código; `GET /v1/workflows` = 200 (el 404 era del servidor
+  viejo).
+- Retoma: pasos 9–13 en el servidor nuevo (ojos, workflows/
+  habilidades/recordatorios, investigación, cuentas+resumen,
+  limpieza con revocación de la regla "Siempre" de la D).
