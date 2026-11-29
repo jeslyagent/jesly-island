@@ -2261,3 +2261,87 @@ mensaje de asistente visible (sesión 2 pendiente), nunca el
 error de clave de otro proveedor ni un `.thinking` eterno.
 El chat abre en JESLY por defecto (sin valor guardado previo);
 si JC ya tenía otro proveedor guardado, ese se respeta.
+
+## §29 — Fase 7, sesión 2: el envío JESLY por el chat nativo (2026-11-29)
+
+Sesión 1 VERIFICADA en vivo 2026-11-29 (BUILD SUCCEEDED; chat
+abre en JESLY por defecto; selector con chip JESLY hueso y lista
+Automático + Local (Ollama), FreeLLMAPI, Groq, Gemini,
+OpenRouter, sin error de clave; el interceptor muestra el aviso
+"El envío con JESLY llega en la sesión 2…").
+
+**Archivos tocados (3, sin `JeslyAPIClient.swift` — se USA tal
+cual, no se edita; la base local aún tiene el bug del multipart,
+remoto: `e495700`).**
+- `App/IslandViewContent.swift`: QUITADO el interceptor de la
+  sesión 1 en `sendMessage()` (el aviso "llega en la sesión 2"
+  ya no existe en el código). `ChatBubble`: en la rama de
+  asistente sin streaming, bajo el contenido, la sub-línea
+  `"\(provider) · \(model)"` (11 pt gris `#8E939C`, igual que
+  `JeslyChatView`) y la línea de insignia "Vio: proveedor /
+  modelo" cuando el mensaje trae `visionBadge`. Solo aparecen
+  cuando el mensaje las trae (respuestas de JESLY); los demás
+  proveedores dejan los campos en nil. La vista compartida
+  `ChatMessageMetaView` NO se extrajo: duplicar estas ~10 líneas
+  cuesta menos que refactorizar `JeslyChatView` (ya verificada);
+  la extracción queda para la sesión 4, cuando `ChatBubble`
+  gane también el bloque de investigación.
+- `App/AppState.swift`: `ChatMessage` gana 4 campos opcionales
+  con valor por defecto (`provider`, `model`, `visionBadge`,
+  `research: JeslyResearchResult?`). Los 6 sitios de
+  construcción nativos (`ChatMessage(role:content:)`, en
+  `ClaudeService`, `DemoEngine` e `IslandViewContent`) NO
+  cambian. `research` solo se añade el campo en esta sesión;
+  se usa en la sesión 4.
+- `App/ClaudeService.swift`: en `chat()`, justo después del
+  chequeo de `DemoEngine` y ANTES de Mail, `usesSubscription`
+  y la guarda de Anthropic: `if state.chatProvider == .jesly
+  { await chatJesly(query:state:); return }`. `chatJesly`
+  (privada) usa `JeslyAPIClient.chat(message:provider:
+  state.jeslyChatProvider, attachments:)` — nil = Automático —;
+  `attachments` llega vacío en esta sesión (el drop en
+  `PromptView` es la sesión 3; el parámetro ya está listo).
+  Mientras espera: `state.stateOverride = .thinking` (sin
+  streaming: la respuesta llega entera; `defer` lo pone en
+  nil). Al responder: `ChatMessage` de asistente con texto,
+  `provider`/`model` reales y `visionBadge` ("Vio: proveedor /
+  modelo") si trae `vision`. Si falla: mensaje de asistente con
+  el texto exacto "No pude hablar con la API. Revisa que esté
+  arrancada." El `promptContext` (archivo/ventana) se ignora
+  en esta sesión: el mensaje es solo el texto del usuario; ese
+  contexto se cablea en la sesión 4.
+
+**Auditoría `showError` (hecha por grep).** `chatJesly` NO
+llama a `showError` en ningún camino: el único hit de la
+cadena dentro de la función es un comentario ("NUNCA
+showError aquí"). Tampoco toca `conversationMessages` (0
+hits): los turnos de JESLY no se acumulan en el contexto
+crudo nativo; al volver a Anthropic, ese proveedor retoma su
+propio contexto sin los turnos de JESLY. El historial visible
+(`chatHistory`) sí es compartido (decisión 4 de JC).
+`showError` en `ClaudeService.swift` sigue solo en los 16
+caminos viejos (Anthropic / OpenAI-compatible / suscripción /
+Mail); la ruta JESLY se desvía antes de todos ellos.
+
+**Verificación sin compilar:** balance 0 en los 3 archivos
+(escáner Swift-aware, con interpolación); interceptor de la
+sesión 1: 0 hits; `JeslyAPIClient.swift` sin tocar. No se
+afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).**
+```bash
+cd ~/Downloads/jesly-island
+git stash
+git pull
+cd NotchBuddy && xcodegen && open NotchBuddy.xcodeproj
+# En Xcode: Shift+Cmd+K, Cmd+B (BUILD SUCCEEDED), Cmd+R
+```
+Proveedor JESLY, "Hola, ¿qué modelo eres?" → respuesta +
+"ollama-local · qwen3:8b" debajo. API parada
+(`parar-todo.sh` en `~/Downloads/jesly-ia` + reintento) →
+mensaje "No pude hablar con la API…" SIN salto a la vista
+`.note` y SIN aviso de Qwen; luego `arrancar-todo.sh` para
+seguir. Proveedor Qwen sin clave → el viejo "Qwen API key
+missing" sigue apareciendo. Anthropic y Ollama responden como
+antes. Cambiar de JESLY a Anthropic a mitad de conversación
+no mezcla contextos (Anthropic no ve los turnos de JESLY).

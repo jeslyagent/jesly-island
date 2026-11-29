@@ -329,6 +329,16 @@ final class ClaudeService {
             state.stateOverride = nil
             return
         }
+        // Fase 7, sesión 2: JESLY como proveedor del chat nativo.
+        // Va justo después de DemoEngine y ANTES de Mail, de
+        // `usesSubscription` y de la guarda de Anthropic: la ruta
+        // JESLY nunca pasa por ningún chequeo de clave de otro
+        // proveedor ni por showError (que sacaría al usuario a la
+        // vista .note).
+        if state.chatProvider == .jesly {
+            await chatJesly(query: query, state: state)
+            return
+        }
         var query = query
         extraSystem = ""
         #if !APPSTORE
@@ -391,6 +401,55 @@ final class ClaudeService {
         } catch {
             conversationMessages.removeLast()
             await showError(error.localizedDescription, state: state)
+        }
+    }
+
+    // MARK: - JESLY como proveedor del chat nativo (Fase 7, sesión 2)
+
+    /// Envía por la API de JESLY (`POST /v1/chat`) usando
+    /// `JeslyAPIClient` tal cual, sin tocarlo. Sin streaming: la
+    /// respuesta llega entera y se añade como un solo mensaje de
+    /// asistente con el proveedor/modelo REALES y la insignia
+    /// "Vio:" si trae visión. Si falla, el mensaje de error claro
+    /// de la isla actual — nunca `showError` (que pondría
+    /// `state.view = .note` y sacaría al usuario del chat). No
+    /// toca `conversationMessages`: los turnos de JESLY no se
+    /// acumulan en el contexto crudo nativo, así que al volver a
+    /// otro proveedor ese proveedor retoma su propio contexto sin
+    /// los turnos de JESLY (sin contaminación entre cerebros). El
+    /// historial visible (`state.chatHistory`) sí es compartido
+    /// (decisión 4 de JC).
+    /// `attachments` son los ojos: en esta sesión llegan vacíos
+    /// (el drop en `PromptView` se cablea en la sesión 3); el
+    /// parámetro ya está listo y se pasa tal cual.
+    /// El `context` de archivo/ventana se ignora en esta sesión:
+    /// el mensaje es solo el texto del usuario; ese contexto se
+    /// cablea en la sesión 4.
+    private func chatJesly(query: String, state: AppState, attachments: [ChatAttachment] = []) async {
+        state.stateOverride = .thinking
+        defer { state.stateOverride = nil }
+        do {
+            let client = JeslyAPIClient()
+            let response = try await client.chat(
+                message: query,
+                provider: state.jeslyChatProvider,
+                attachments: attachments
+            )
+            let badge = response.vision.map { "Vio: \($0.provider) / \($0.model)" }
+            state.chatHistory.append(ChatMessage(
+                role: .assistant, content: response.text,
+                provider: response.provider, model: response.model,
+                visionBadge: badge
+            ))
+        } catch {
+            // Cualquier fallo (API caída, 401/503 del servidor,
+            // respuesta rota): mensaje de asistente con el texto
+            // exacto de la isla actual. NUNCA showError aquí: ni
+            // en este catch ni en ningún otro camino de chatJesly.
+            state.chatHistory.append(ChatMessage(
+                role: .assistant,
+                content: "No pude hablar con la API. Revisa que esté arrancada."
+            ))
         }
     }
 

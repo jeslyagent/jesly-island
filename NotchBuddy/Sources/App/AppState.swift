@@ -993,4 +993,12 @@ struct ChatMessage: Identifiable, Equatable {
     let id = UUID()
     let role: ChatRole
     var content: String   // var for streaming updates
+    // Fase 7, sesión 2: meta de JESLY (chat unificado). Solo los
+    // mensajes de JESLY los traen; los demás proveedores los dejan
+    // en nil y ChatBubble no muestra nada. `research` se usa en la
+    // sesión 4 (investigación); aquí solo se añade el campo.
+    var provider: String? = nil
+    var model: String? = nil
+    var visionBadge: String? = nil
+    var research: JeslyResearchResult? = nil
 }

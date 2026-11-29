@@ -1559,16 +1559,6 @@ struct PromptView: View {
         text = ""
         focused = false
         state.chatHistory.append(ChatMessage(role: .user, content: query))
-        // Fase 7, sesión 1: el envío con JESLY aún no está cableado
-        // (llega en la sesión 2). Aviso visible en vez de silencio:
-        // sin esto, chat() caería en chatOpenAICompatible con baseURL
-        // "" y el chat se quedaría en .thinking para siempre, sin
-        // respuesta y sin error. Se quita en la sesión 2.
-        if state.chatProvider == .jesly {
-            state.chatHistory.append(ChatMessage(role: .assistant, content: "El envío con JESLY llega en la sesión 2: el chat ya muestra JESLY como proveedor, pero todavía no habla con la API."))
-            focused = true
-            return
-        }
         state.stateOverride = .thinking
         Task {
             await ClaudeService.shared.chat(query: query, context: state.promptContext, state: state)
@@ -1799,6 +1789,32 @@ struct ChatBubble: View {
                                         .foregroundColor(Color(hex: "#F5A524"))
                                 }
                                 #endif
+                                // Fase 7, sesión 2: meta de JESLY
+                                // (chat unificado). Solo aparece cuando
+                                // el mensaje la trae (respuestas de
+                                // JESLY); los demás proveedores dejan
+                                // provider/model/visionBadge en nil.
+                                // Misma pinta que JeslyChatView (11 pt
+                                // gris #8E939C). La vista compartida
+                                // ChatMessageMetaView queda para la
+                                // sesión 4, cuando ChatBubble gane
+                                // también el bloque de investigación:
+                                // duplicar estas ~10 líneas cuesta
+                                // menos que refactorizar la vista
+                                // separada, ya verificada.
+                                if message.role == .assistant,
+                                   let model = message.model, !model.isEmpty {
+                                    let provider = message.provider ?? ""
+                                    Text(provider.isEmpty ? model : "\(provider) · \(model)")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(Color(hex: "#8E939C"))
+                                }
+                                if message.role == .assistant,
+                                   let badge = message.visionBadge, !badge.isEmpty {
+                                    Text(badge)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(Color(hex: "#8E939C"))
+                                }
                             }
                         }
                     }

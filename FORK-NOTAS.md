@@ -1660,3 +1660,36 @@ Verificación: chip JESLY visible, sin error de clave, lista
 Automático + 5, Groq → "JESLY · Groq · Auto", Anthropic igual
 que antes; Enviar con JESLY → aviso visible. Detalle en
 README-FASE2.md §28.
+
+### Fase 7, sesión 2 — El envío JESLY por el chat nativo (2026-11-29)
+
+Sesión 1 VERIFICADA en vivo 2026-11-29 (BUILD SUCCEEDED; chat
+en JESLY por defecto; selector con Automático + 5, sin error de
+clave; interceptor con el aviso de sesión 2).
+
+- `IslandViewContent.swift`: interceptor de la sesión 1
+  QUITADO de `sendMessage()`; `ChatBubble` muestra la
+  sub-línea "proveedor · modelo" (11 pt gris) y la insignia
+  "Vio:" cuando el mensaje las trae. Sin vista compartida
+  `ChatMessageMetaView` (duplicar ~10 líneas cuesta menos que
+  refactorizar `JeslyChatView`; queda para la sesión 4).
+- `AppState.swift`: `ChatMessage` + 4 campos opcionales
+  (`provider`, `model`, `visionBadge`, `research`); los
+  sitios de construcción no cambian; `research` se usa en la
+  sesión 4.
+- `ClaudeService.swift`: rama `.jesly` en `chat()` tras
+  DemoEngine y antes de Mail/suscripción/Anthropic;
+  `chatJesly` (privada) usa `JeslyAPIClient.chat` tal cual
+  (proveedor `state.jeslyChatProvider`, nil = Automático;
+  adjuntos vacíos — el drop es la sesión 3); `.thinking`
+  mientras espera (sin streaming); respuesta con
+  `provider`/`model` reales + `visionBadge`; fallo → mensaje
+  "No pude hablar con la API. Revisa que esté arrancada."
+  Auditoría por grep: 0 llamadas a `showError` en `chatJesly`
+  (1 hit solo en comentario) y 0 toques a
+  `conversationMessages`. Sin tocar `JeslyAPIClient.swift`.
+- Verificación: JESLY "Hola, ¿qué modelo eres?" → respuesta +
+  "ollama-local · qwen3:8b"; API parada → mensaje de error
+  SIN `.note` ni aviso de Qwen; Qwen sin clave sigue con su
+  error viejo; Anthropic/Ollama igual; cambiar de proveedor
+  no mezcla contextos. Detalle en README-FASE2.md §29.
