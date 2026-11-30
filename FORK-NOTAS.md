@@ -2326,3 +2326,7 @@ Verificación en vivo (plan en README-FASE2.md §45): «hola» en el agente → 
 ## Fix build Fase 8: `JeslyCustomAgent` Sendable (2026-11-30, sin compilar)
 
 El build en la Mac falló con `static property 'jeslyCode' is not concurrency-safe because non-'Sendable' type 'JeslyCustomAgent' may have shared mutable state` (Swift 6 del target; el `swiftc -typecheck` suelto no lo ve porque compila en modo Swift 5). Causa: la pill añadió `static let jeslyCode` y el struct tiene solo `var` (no Sendable). Arreglo: `public struct JeslyCustomAgent: Codable, Identifiable, Equatable, Sendable` — todos sus campos (String, Bool, Date) ya son Sendable, así que la conformidad es correcta. No hay otros `static let` de tipos propios en los archivos nuevos (el store solo tiene Strings y el `shared` con @MainActor).
+
+## Fix build sesión 13: init explícito de `ChatMessage` con `id` (2026-11-30, sin compilar)
+
+El build en la Mac falló con `extra argument 'id' in call` en `JeslyCustomAgentsStore.swift:152` y `JeslyCodeFoldersStore.swift:171` (y lo mismo en `ClaudeService.swift:826`, el final del stream). Causa: la sesión 13 reconstruye el mensaje con su id guardado (`ChatMessage(id: ...)`), pero el init por miembros no acepta `id` (`let id = UUID()` con default). Arreglo: init explícito en `ChatMessage` (`AppState.swift`) con los 7 labels que usan todos los sitios (`id` con default `UUID()`, resto igual). Verificado por grep: todos los `ChatMessage(...)` del target usan solo esos labels.

@@ -1198,6 +1198,30 @@ struct ChatMessage: Identifiable, Equatable {
     var visionBadge: String? = nil
     var research: JeslyResearchResult? = nil
 
+    /// Init explícito (sesión 13, fix build 2026-11-30): el init
+    /// por miembros NO acepta `id` (es `let` con default), y los
+    /// stores y el streaming necesitan reconstruir el mensaje con
+    /// su id guardado para sustituir el marcador por la final sin
+    /// duplicar. Cubre todos los sitios que hoy llaman a
+    /// `ChatMessage(...)`: `id` con default, resto igual.
+    init(
+        id: UUID = UUID(),
+        role: ChatRole,
+        content: String,
+        provider: String? = nil,
+        model: String? = nil,
+        visionBadge: String? = nil,
+        research: JeslyResearchResult? = nil
+    ) {
+        self.id = id
+        self.role = role
+        self.content = content
+        self.provider = provider
+        self.model = model
+        self.visionBadge = visionBadge
+        self.research = research
+    }
+
     /// Tiene meta de JESLY que mostrar (ChatMessageMetaView:
     /// sub-línea "proveedor · modelo", insignia "Vio:" o bloque
     /// de investigación).
