@@ -1842,6 +1842,10 @@ struct PromptView: View {
                 } else {
                     JeslyCustomAgentsStore.shared.clearHistory(for: agentId)
                 }
+            } else {
+                // Sesión 15: sin agente, Cmd+K borra también el
+                // general guardado (si no, al relanzar volvería).
+                JeslyCustomAgentsStore.shared.clearGeneralHistory()
             }
             state.chatHistory = []
             ClaudeService.shared.clearConversation()

@@ -154,9 +154,10 @@ final class AppState: ObservableObject {
     }
 
     /// Historial general guardado en memoria mientras un agente
-    /// está activo: el chat general no se persiste (como hoy) y al
-    /// desactivar el agente vuelve lo que había. No va a
-    /// UserDefaults: es solo el intercambio de esta sesión.
+    /// está activo: al desactivar el agente vuelve lo que había.
+    /// Sesión 15: además se persiste en UserDefaults
+    /// (`generalHistoryKey`) al apartarse y en cada respuesta en
+    /// vuelo, para que no se pierda al relanzar.
     private var stashedGeneralHistory: [ChatMessage] = []
 
     /// Activa un agente (o vuelve al chat general con nil):
@@ -177,6 +178,10 @@ final class AppState: ObservableObject {
         }
         if id != nil, activeCustomAgentId == nil {
             stashedGeneralHistory = chatHistory
+            // Sesión 15: el general ahora persiste: guardar también
+            // lo que se aparta (si no, el cambio de agente lo
+            // perdería en el próximo relanzamiento).
+            JeslyCustomAgentsStore.shared.saveGeneralHistory(chatHistory)
         }
         activeCustomAgentId = id
         if let id {
@@ -189,7 +194,12 @@ final class AppState: ObservableObject {
                 chatHistory = JeslyCustomAgentsStore.shared.history(for: id)
             }
         } else {
-            chatHistory = stashedGeneralHistory
+            // Sesión 15: si el stash está vacío (relanzamiento con
+            // un agente activo), el general se carga de lo guardado;
+            // si no, vuelve lo apartado en esta sesión.
+            chatHistory = stashedGeneralHistory.isEmpty
+                ? JeslyCustomAgentsStore.shared.generalHistory()
+                : stashedGeneralHistory
             stashedGeneralHistory = []
         }
     }
@@ -201,7 +211,13 @@ final class AppState: ObservableObject {
     /// Fase 8: con Jesly Code, el historial vive POR CARPETA
     /// (no por agente): se guarda bajo la carpeta activa.
     func saveActiveAgentHistory() {
-        guard let id = activeCustomAgentId else { return }
+        // Sesión 15: sin agente activo, el historial visible ES el
+        // general: guardarlo también (antes se salía sin guardar y
+        // el general se perdía en cada relanzamiento).
+        guard let id = activeCustomAgentId else {
+            JeslyCustomAgentsStore.shared.saveGeneralHistory(chatHistory)
+            return
+        }
         if id == JeslyCustomAgent.jeslyCodeId {
             JeslyCodeFoldersStore.shared.saveHistory(chatHistory, forFolder: activeCodeFolderId)
         } else {
@@ -239,7 +255,15 @@ final class AppState: ObservableObject {
             }
             return
         }
-        stashedGeneralHistory.append(message)
+        // Sesión 15: la final sustituye al marcador por id (como
+        // `appendHistory` en los agentes): si no, el marcador vacío
+        // y la final quedarían los dos en el general guardado.
+        if let idx = stashedGeneralHistory.firstIndex(where: { $0.id == message.id }) {
+            stashedGeneralHistory[idx] = message
+        } else {
+            stashedGeneralHistory.append(message)
+        }
+        JeslyCustomAgentsStore.shared.saveGeneralHistory(stashedGeneralHistory)
     }
 
     /// Sesión 13: quita UN mensaje en vuelo del historial donde se
@@ -261,6 +285,9 @@ final class AppState: ObservableObject {
             return
         }
         stashedGeneralHistory.removeAll { $0.id == id }
+        // Sesión 15: persistir el general (el marcador quitado no
+        // debe volver al relanzar).
+        JeslyCustomAgentsStore.shared.saveGeneralHistory(stashedGeneralHistory)
     }
 
     // Fase 8 (Jesly Code): carpeta activa en el chat de código.
@@ -771,6 +798,13 @@ final class AppState: ObservableObject {
         // relanzamientos; su historial se restaura en
         // `JeslyCustomAgentsStore.start()`.
         if let v = ud.string(forKey: JeslyCustomAgent.activeAgentKey) { activeCustomAgentId = v }
+        // Sesión 15: sin agente activo, el chat general restaura su
+        // historial guardado (antes salía en blanco en cada
+        // relanzamiento). Con agente activo no se toca nada: su
+        // historial lo restaura `JeslyCustomAgentsStore.start()`.
+        if activeCustomAgentId == nil {
+            chatHistory = JeslyCustomAgentsStore.shared.generalHistory()
+        }
         // Fase 8: la carpeta activa de Jesly Code persiste entre
         // relanzamientos; su historial se restaura en
         // `JeslyCodeFoldersStore.start()`.

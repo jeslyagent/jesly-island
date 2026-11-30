@@ -109,6 +109,12 @@ final class JeslyCustomAgentsStore: ObservableObject {
 
     // MARK: - Historial por agente
 
+    /// Clave del historial del chat GENERAL de JESLY (sesión 15).
+    /// El general no se guardaba en ningún sitio: `stashedGeneralHistory`
+    /// es solo memoria y se perdía en cada relanzamiento, mientras los
+    /// agentes y las carpetas sí persistían.
+    static let generalHistoryKey = "com.jesly.island.generalChatHistory"
+
     /// Un mensaje guardado: lo mínimo de `ChatMessage` para
     /// reconstruirlo al reabrir el agente. `ChatMessage` no es
     /// Codable (su `id` es un UUID nuevo por construcción), así que
@@ -170,6 +176,43 @@ final class JeslyCustomAgentsStore: ObservableObject {
         var all = allHistories()
         all[agentId] = Array(messages.suffix(100)).map { savedMessage($0) }
         saveHistories(all)
+    }
+
+    /// Historial guardado del chat GENERAL (vacío si no hay nada).
+    /// Sesión 15: el general pierde su historial en cada
+    /// relanzamiento porque nunca se guardaba en UserDefaults.
+    func generalHistory() -> [ChatMessage] {
+        guard let data = UserDefaults.standard.data(forKey: Self.generalHistoryKey),
+              let saved = try? JSONDecoder().decode([SavedChatMessage].self, from: data) else {
+            return []
+        }
+        return saved.map {
+            ChatMessage(
+                id: $0.id.flatMap(UUID.init(uuidString:)) ?? UUID(),
+                role: $0.role == "assistant" ? .assistant : .user,
+                content: $0.content,
+                provider: $0.provider,
+                model: $0.model,
+                visionBadge: $0.visionBadge,
+                research: $0.research
+            )
+        }
+    }
+
+    /// Guarda el historial del chat general. Tope de 100 mensajes
+    /// (los últimos), igual que los agentes.
+    func saveGeneralHistory(_ messages: [ChatMessage]) {
+        let saved = Array(messages.suffix(100)).map { savedMessage($0) }
+        if let data = try? JSONEncoder().encode(saved) {
+            UserDefaults.standard.set(data, forKey: Self.generalHistoryKey)
+        }
+    }
+
+    /// Borra el historial guardado del general (Cmd+K sin agente:
+    /// si no, al relanzar volvería lo borrado). No toca el visible:
+    /// el llamador lo limpia aparte.
+    func clearGeneralHistory() {
+        UserDefaults.standard.removeObject(forKey: Self.generalHistoryKey)
     }
 
     /// Sesión 13: añade UN mensaje al historial guardado del

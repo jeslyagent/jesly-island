@@ -2330,3 +2330,11 @@ El build en la Mac falló con `static property 'jeslyCode' is not concurrency-sa
 ## Fix build sesión 13: init explícito de `ChatMessage` con `id` (2026-11-30, sin compilar)
 
 El build en la Mac falló con `extra argument 'id' in call` en `JeslyCustomAgentsStore.swift:152` y `JeslyCodeFoldersStore.swift:171` (y lo mismo en `ClaudeService.swift:826`, el final del stream). Causa: la sesión 13 reconstruye el mensaje con su id guardado (`ChatMessage(id: ...)`), pero el init por miembros no acepta `id` (`let id = UUID()` con default). Arreglo: init explícito en `ChatMessage` (`AppState.swift`) con los 7 labels que usan todos los sitios (`id` con default `UUID()`, resto igual). Verificado por grep: todos los `ChatMessage(...)` del target usan solo esos labels.
+
+## Sesión 15: el chat general de JESLY persiste su historial (2026-11-30, sin compilar)
+
+Reporte JC: el general salía en blanco en cada relanzamiento mientras el agente Revisor mostraba su historial viejo (ese era el comportamiento correcto). Causa: el general nunca se guardaba en UserDefaults (`stashedGeneralHistory` es solo memoria). Arreglo: clave `com.jesly.island.generalChatHistory` + `saveGeneralHistory`/`generalHistory`/`clearGeneralHistory` en `JeslyCustomAgentsStore` (reutiliza `SavedChatMessage`, tope 100); `AppState` persiste el general al apartarlo en `setActiveCustomAgent` (y al volver con el stash vacío —relanzamiento con agente activo— lo carga de lo guardado), en `saveActiveAgentHistory` sin agente, lo restaura en el `init` si no hay agente activo, y lo persiste en `appendChatReply`/`removeChatReply` en vuelo (la final sustituye al marcador por id, como en los agentes); Cmd+K sin agente borra también el general guardado. Sin tocar: swap, `setActiveCodeFolder`, catálogo, pills, `conversationMessages`, historiales de agentes/carpetas.
+
+Verificación en local: balance 0 Swift-aware en los 3 archivos; grep: `saveGeneralHistory`/`generalHistory` en los 4 sitios (stash, saveActiveAgentHistory, init, en vuelo); ningún otro `chatHistory =` sin cubrir para el general. Sin compilar: no se afirma que compila.
+
+Verificación en vivo (plan en README-FASE2.md §46): general → relanzar → sigue; agente ↔ general sin mezclar; en vuelo al general sin duplicar; Cmd+K en general y relanzar → en blanco; regresión sesiones 13 y 14.

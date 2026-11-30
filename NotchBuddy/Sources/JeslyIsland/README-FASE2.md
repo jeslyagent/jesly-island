@@ -3300,3 +3300,20 @@ curl -s -X POST http://127.0.0.1:3000/v1/tasks \
 **Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en el archivo; grep: 3 sitios `setActiveCustomAgent(nil)` (pill JESLY, botón «Chat with JESLY», X del chip preexistente); los caminos de agente (`custom_*`, `jesly_code`) siguen con su `setActiveCustomAgent(id)`. No se afirma que compila: solo la Mac lo confirma.
 
 **Verificación en vivo (JC, tras pull + build).** 1. En el agente, mandar «hola» → tocar la pill JESLY → el chat general NO muestra el «hola» (muestra el historial general). 2. Volver al agente → el «hola» sigue ahí. 3. Lo mismo con el botón «Chat with JESLY» de la tarjeta. 4. Regresión: entrar y salir varias veces no mezcla nada; la sesión 13 (respuesta en vuelo) sigue igual.
+
+## §46 — Sesión 15: el chat general de JESLY persiste su historial (2026-11-30)
+
+**Reporte de JC (2026-11-30):** al chatear con JESLY o con Jesly Code el chat sale en blanco, pero al chatear con el agente Infinite Smells aparece el historial de un chat viejo.
+
+**Causa (verificada por lectura):** el historial del agente es correcto — los agentes (`com.jesly.island.customAgentHistories`) y las carpetas de Jesly Code (`com.jesly.island.codeFolderHistories`) sí persisten. El chat general no tenía donde guardarse: `chatHistory` nunca se escribía en UserDefaults y `stashedGeneralHistory` es solo memoria. Cada relanzamiento lo vaciaba. El chat de Jesly Code sale en blanco por lo mismo en su primera carpeta (sin historial guardado aún, no es un bug aparte).
+
+**Arreglo:** el general persiste como los agentes, reutilizando `SavedChatMessage` (con su `id`) y `savedMessage(_:)`, con tope de 100 mensajes (los últimos).
+- `JeslyCustomAgentsStore`: clave `generalHistoryKey = "com.jesly.island.generalChatHistory"` + `saveGeneralHistory(_:)` + `generalHistory() -> [ChatMessage]` + `clearGeneralHistory()` (Cmd+K sin agente).
+- `AppState`: `setActiveCustomAgent` persiste el general al apartarlo y, al volver al general con el stash vacío (relanzamiento con un agente activo), lo carga de lo guardado; `saveActiveAgentHistory` guarda el general cuando no hay agente activo (antes salía sin guardar: ahí se perdía cada intercambio del general); el `init` restaura el general si no hay agente activo (con agente no toca nada: su historial lo restaura `start()` como hoy); `appendChatReply` persiste el general en vuelo (la final sustituye al marcador por id, como `appendHistory` en los agentes — si no, quedarían marcador vacío + final); `removeChatReply` persiste tras quitar el marcador.
+- `IslandViewContent` (Cmd+K): sin agente, borra también el general guardado (si no, al relanzar volvería lo borrado).
+
+**Archivos (3 tocados + docs):** `JeslyIsland/JeslyCustomAgentsStore.swift` (clave + 3 funciones), `App/AppState.swift` (5 sitios + comentario de `stashedGeneralHistory`), `App/IslandViewContent.swift` (Cmd+K general). Sin tocar: el swap de agentes, `setActiveCodeFolder`, el catálogo, las pills, `conversationMessages`, ni el historial de agentes/carpetas. No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en los 3 archivos; grep: `saveGeneralHistory`/`generalHistory` existen y se llaman en los 4 sitios (stash, `saveActiveAgentHistory`, `init`, en vuelo); ningún otro `chatHistory =` sin cubrir para el general (los que quedan son carpetas, agentes, `DemoEngine` guionada y Cmd+K).
+
+**Verificación en vivo (JC, tras pull + build).** 1. Chatear en el general, relanzar la app → el historial sigue ahí. 2. Entrar al agente y volver al general → el general sigue, el agente sigue con lo suyo. 3. Mandar un mensaje en el general y cambiar al agente ANTES de que responda → al volver al general aparece la respuesta, una sola vez (sin duplicar el marcador). 4. Cmd+K en el general y relanzar → sigue en blanco. 5. Regresión: sesiones 13 y 14 (en vuelo entre agentes, pill JESLY sale del agente) igual que antes.
