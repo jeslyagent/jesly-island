@@ -1522,23 +1522,45 @@ struct PromptView: View {
                         ModelPickerView(state: state, isPresented: $showModelPicker)
                             .frame(width: 300)
                     }
-                    // Fase 7, sesión 10: agente propio activo — chip
-                    // con su nombre y su color, junto al chip de
-                    // proveedor. La X vuelve al chat general de JESLY
-                    // (el historial del agente queda guardado). Se
+                    // Fase 7, sesión 10 (sesión 16): agente propio
+                    // activo — chip con su nombre y su color, junto
+                    // al chip de proveedor. Es un `Menu` como el
+                    // chip de carpeta: tocarlo lista los agentes
+                    // para cambiar (los propios + Jesly Code) y al
+                    // elegir uno sale su chat (el swap de AppState
+                    // guarda el historial del saliente y carga el
+                    // del entrante). La X vuelve al chat general de
+                    // JESLY (el historial del agente queda guardado)
+                    // y va FUERA del `Menu`: un botón dentro de la
+                    // etiqueta del menú no recibiría el toque. Se
                     // lee desde el store observado para que el chip
                     // siga los toggles de Ajustes; sin agente activo
-                    // o con el agente borrado, no hay chip.
+                    // o con el agente borrado, no hay chip. Sin
+                    // opción «chat general» en el menú: la X ya lo
+                    // cubre.
                     if state.chatProvider == .jesly,
                        let agentId = state.activeCustomAgentId,
                        let agent = customAgents.agent(id: agentId) {
                         HStack(spacing: 5) {
-                            Circle()
-                                .fill(Color(hex: agent.color))
-                                .frame(width: 6, height: 6)
-                            Text("Agente: \(agent.name)\(agent.funciona ? "" : " · Pausado")")
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundColor(Color(hex: "#7B8089"))
+                            Menu {
+                                ForEach(customAgents.agents) { a in
+                                    Button(a.name) { state.setActiveCustomAgent(a.id) }
+                                }
+                                Button(JeslyCustomAgent.jeslyCode.name) {
+                                    state.setActiveCustomAgent(JeslyCustomAgent.jeslyCodeId)
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Circle()
+                                        .fill(Color(hex: agent.color))
+                                        .frame(width: 6, height: 6)
+                                    Text("Agente: \(agent.name)\(agent.funciona ? "" : " · Pausado")")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundColor(Color(hex: "#7B8089"))
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .help("Cambiar de agente")
                             Button {
                                 state.setActiveCustomAgent(nil)
                             } label: {
@@ -1584,22 +1606,21 @@ struct PromptView: View {
                         .buttonStyle(.plain)
                         .help("Carpeta activa de Jesly Code: toca para cambiar")
                     }
-                    // Fase 7, sesión 5: indicador del demonio "Oye
-                    // JESLY", solo con proveedor JESLY — mismo chip
-                    // que en la vista separada (punto hueso cuando
-                    // escucha, gris cuando no, + texto del estado).
-                    // El sondeo ya arranca en AppDelegate.
+                    // Fase 7, sesión 5 (sesión 16): indicador del
+                    // demonio "Oye JESLY", solo con proveedor JESLY
+                    // — el estado va solo en el punto (verde cuando
+                    // escucha, rojo cuando no), sin texto de estado:
+                    // el «Escucha en pausa» se quitó por pedirlo JC
+                    // para ahorrar espacio. El sondeo ya arranca en
+                    // AppDelegate.
                     if state.chatProvider == .jesly {
                         HStack(spacing: 5) {
                             Circle()
-                                .fill(Color(hex: voice.wakeStatus.listening ? "#E8E0D0" : "#6B7079"))
+                                .fill(Color(hex: voice.wakeStatus.listening ? "#34C759" : "#FF3B30"))
                                 .frame(width: 5, height: 5)
                             Text("Oye JESLY")
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundColor(Color(hex: "#7B8089"))
-                            Text(voice.wakeStatus.displayText)
-                                .font(.system(size: 10.5))
-                                .foregroundColor(Color(hex: "#5C6370"))
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)

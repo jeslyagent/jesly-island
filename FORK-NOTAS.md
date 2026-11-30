@@ -2342,3 +2342,11 @@ Verificación en local: balance 0 Swift-aware en los 3 archivos; grep: `saveGene
 Verificación en vivo (plan en README-FASE2.md §46): general → relanzar → sigue; agente ↔ general sin mezclar; en vuelo al general sin duplicar; Cmd+K en general y relanzar → en blanco; regresión sesiones 13 y 14.
 
 **Resultado parcial en vivo 2026-11-30 (JC):** punto 2 VERIFICADO («los chats quedan limpios cuando escribo en el del otro»). Pendientes: relanzar, en vuelo al general sin duplicar, Cmd+K.
+
+## Sesión 16: punto rojo/verde en «Oye JESLY» y menú en el chip del agente (2026-11-30, sin compilar)
+
+Pedido JC (con captura): quitar el texto «Escucha en pausa» del chip «Oye JESLY» (el estado solo con el punto: verde cuando escucha, rojo cuando no) y que el chip del agente sea un menú como el de proveedores/carpeta para cambiar de agente desde ahí. Arreglo (solo `App/IslandViewContent.swift`): fuera el `Text(voice.wakeStatus.displayText)`; punto verde `#34C759` / rojo `#FF3B30`; chip del agente convertido en `Menu` (propios de `customAgents.agents` + `JeslyCustomAgent.jeslyCode`, cada opción `setActiveCustomAgent(id)`); la X sigue volviendo al general pero va FUERA del `Menu` (un botón dentro de la etiqueta no recibiría el toque). Sin tocar: `displayText` en `JeslyModels.swift`, banner de Accesibilidad, chip de proveedor/carpeta, `setActiveCustomAgent`, stores, `conversationMessages`.
+
+Verificación en local: balance 0 Swift-aware; grep: 0 `displayText` en `IslandViewContent.swift`; `Menu` con `setActiveCustomAgent` en las opciones y X intacta; hex nuevos. Sin compilar: no se afirma que compila.
+
+Verificación en vivo (plan en README-FASE2.md §47): «Oye JESLY» → punto verde, en pausa → rojo, sin texto; chip del agente → menú → elegir otro → su chat; X → general; regresión: proveedor, carpeta, propuestas, sesiones 13/14/15.
