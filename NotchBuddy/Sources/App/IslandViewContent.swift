@@ -276,6 +276,18 @@ struct OverviewView: View {
 
     private func openAgentTarget(_ task: AgentTask?) {
         guard let task else { return }
+        // Fase 7, sesión 10: una pill propia abre el chat nativo
+        // con proveedor JESLY y ese agente activo — `setActiveCustomAgent`
+        // guarda el historial del chat general, carga el del agente
+        // y pone el proveedor; `switchChatProvider` abre `.prompt`.
+        // Con el agente apagado también se abre (el chip dice
+        // "Pausado" y al enviar explica que está apagado).
+        if JeslyCustomAgent.isCustomPillId(task.pill),
+           let agentId = JeslyCustomAgent.agentId(fromPillId: task.pill) {
+            AppState.shared.setActiveCustomAgent(agentId)
+            switchChatProvider(.jesly)
+            return
+        }
         switch task.pill {
         case "integration_claude":
             if ClaudeHost.activate(task.hostApp) { return }
@@ -1399,6 +1411,10 @@ struct PromptView: View {
     // mientras la respuesta de voz está en vuelo.
     @ObservedObject private var voice = JeslyVoiceStore.shared
     @ObservedObject private var talker = JeslyVoiceStore.shared.talker
+    // Fase 7, sesión 10: se observa el store de agentes propios
+    // para que el chip "Agente: <nombre>" siga los toggles de
+    // Ajustes (Mostrar/Funciona) sin esperar otro redibujo.
+    @ObservedObject private var customAgents = JeslyCustomAgentsStore.shared
     @State private var jeslyAnswering = false
 
     var body: some View {
@@ -1482,6 +1498,38 @@ struct PromptView: View {
                     .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
                         ModelPickerView(state: state, isPresented: $showModelPicker)
                             .frame(width: 300)
+                    }
+                    // Fase 7, sesión 10: agente propio activo — chip
+                    // con su nombre y su color, junto al chip de
+                    // proveedor. La X vuelve al chat general de JESLY
+                    // (el historial del agente queda guardado). Se
+                    // lee desde el store observado para que el chip
+                    // siga los toggles de Ajustes; sin agente activo
+                    // o con el agente borrado, no hay chip.
+                    if state.chatProvider == .jesly,
+                       let agentId = state.activeCustomAgentId,
+                       let agent = customAgents.agent(id: agentId) {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(Color(hex: agent.color))
+                                .frame(width: 6, height: 6)
+                            Text("Agente: \(agent.name)\(agent.funciona ? "" : " · Pausado")")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(Color(hex: "#7B8089"))
+                            Button {
+                                state.setActiveCustomAgent(nil)
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 8, weight: .semibold))
+                                    .foregroundColor(Color(hex: "#5C6370"))
+                            }
+                            .buttonStyle(.plain)
+                            .help("Volver al chat general de JESLY")
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.06))
+                        .clipShape(Capsule())
                     }
                     // Fase 7, sesión 5: indicador del demonio "Oye
                     // JESLY", solo con proveedor JESLY — mismo chip
@@ -1704,6 +1752,13 @@ struct PromptView: View {
         .onReceive(NotificationCenter.default.publisher(for: .islandNewConversation)) { _ in
             guard state.view == .prompt else { return }
             text = ""
+            // Fase 7, sesión 10: con un agente activo, Cmd+K empieza
+            // de cero TAMBIÉN para ese agente — se borra su historial
+            // guardado, no solo el visible (si no, al reabrirlo
+            // volvería lo borrado). Sin agente, nada que borrar.
+            if let agentId = state.activeCustomAgentId {
+                JeslyCustomAgentsStore.shared.clearHistory(for: agentId)
+            }
             state.chatHistory = []
             ClaudeService.shared.clearConversation()
             focused = true
@@ -1747,9 +1802,23 @@ struct PromptView: View {
     /// proveedor es el del chat unificado
     /// (`AppState.jeslyChatProvider`).
     private func jeslyMicTapped() {
+        // Fase 7, sesión 10: con un agente apagado, el micrófono
+        // no graba — mismo aviso que al enviar por texto (el ciclo
+        // de voz llama al chat directo y no pasa por `chatJesly`,
+        // así que la guarda va aquí, no en el talker).
+        if let agent = state.activeCustomAgent, !agent.funciona {
+            state.chatHistory.append(ChatMessage(
+                role: .assistant,
+                content: "Este agente está apagado. Enciéndelo en Ajustes → JESLY → Mis agentes."
+            ))
+            state.saveActiveAgentHistory()
+            return
+        }
         switch talker.phase {
         case .idle, .error:
-            JeslyVoiceStore.shared.prepareTalker(provider: state.jeslyChatProvider)
+            // Fase 7, sesión 10: el `trabajo` del agente activo va
+            // como system del ciclo de voz, igual que en el chat.
+            JeslyVoiceStore.shared.prepareTalker(provider: state.jeslyChatProvider, system: state.activeCustomAgent?.trabajo)
             talker.startListening()
         case .recording:
             jeslyAnswering = true
@@ -1761,6 +1830,9 @@ struct PromptView: View {
                 if !talker.lastHeard.isEmpty, !talker.lastReply.isEmpty {
                     state.chatHistory.append(ChatMessage(role: .user, content: talker.lastHeard))
                     state.chatHistory.append(ChatMessage(role: .assistant, content: talker.lastReply))
+                    // Fase 7, sesión 10: el intercambio de voz
+                    // también queda en el historial del agente.
+                    state.saveActiveAgentHistory()
                 }
             }
         case .thinking:
@@ -2200,6 +2272,8 @@ struct IntegrationCardView: View {
     #endif
 
     private var isConfigured: Bool {
+        // Fase 7, sesión 10: la pill propia no pide clave ni hooks.
+        if JeslyCustomAgent.isCustomPillId(task.pill) { return true }
         switch task.pill {
         // Cursor sessions are Claude Code running in Cursor's integrated terminal,
         // so the Cursor pill is set up exactly when the Claude Code hooks are.
@@ -2272,6 +2346,16 @@ struct IntegrationCardView: View {
             // API local acepta sin Bearer. Sin esta guarda la tarjeta
             // diría "Key not configured" (`isConfigured` es false
             // por defecto y `ChatProvider(pillID:)` es nil).
+            return String(localized: "Ready · no setup needed")
+        }
+        if JeslyCustomAgent.isCustomPillId(task.id) {
+            // Fase 7, sesión 10: la pill propia no pide clave ni
+            // hooks — está lista si funciona, pausada si no.
+            if let agentId = JeslyCustomAgent.agentId(fromPillId: task.id),
+               let agent = JeslyCustomAgentsStore.shared.agent(id: agentId),
+               !agent.funciona {
+                return String(localized: "Pausado")
+            }
             return String(localized: "Ready · no setup needed")
         }
         if isConfigured {
@@ -2444,6 +2528,19 @@ struct IntegrationCardView: View {
                             .buttonStyle(.plain)
                         }
                         #endif
+                    } else if JeslyCustomAgent.isCustomPillId(task.pill) {
+                        // Fase 7, sesión 10: la pill propia abre el
+                        // chat nativo con ese agente activo (mismo
+                        // camino que `openAgentTarget`).
+                        Button(String(format: String(localized: "Chat with %@"), task.name)) {
+                            if let agentId = JeslyCustomAgent.agentId(fromPillId: task.pill) {
+                                AppState.shared.setActiveCustomAgent(agentId)
+                                switchChatProvider(.jesly)
+                            }
+                        }
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Color(hex: task.color).opacity(0.85))
+                        .buttonStyle(.plain)
                     } else if task.id == "jesly_chat" {
                         // JESLY (Fase 7, sesión 5): la pill abre el
                         // chat nativo con proveedor JESLY. Sin

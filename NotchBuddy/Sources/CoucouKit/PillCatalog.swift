@@ -52,6 +52,9 @@ struct PillDefinition {
 
     /// Label shown in the active-session card header (workspace/agent pills only).
     var sessionSubtitle: String {
+        // Fase 7, sesión 10: las pills propias son agentes para
+        // trabajos específicos.
+        if JeslyCustomAgent.isCustomPillId(id) { return "Agente propio" }
         switch id {
         case "integration_claude": return "Claude Code"
         case "agent_cursor":       return "Cursor"
@@ -116,12 +119,37 @@ enum PillCatalog {
               category: .service,   subtitle: String(localized: "Integration"),  source: .n8n),
     ]
 
+    /// Pills propias de JC (Fase 7, sesión 10): agentes para
+    /// trabajos específicos, creados en Ajustes → JESLY → Mis
+    /// agentes. Se leen de UserDefaults (misma clave que
+    /// `JeslyCustomAgentsStore`) y solo entran las que tienen
+    /// `mostrar` en true. `all` NO las trae: la vista previa del
+    /// iPhone usa `all` y no compila el store — el punto de fusión
+    /// es `allMerged` (aquí), que alimenta a `available` y a
+    /// `definition(for:)`. Por eso los ids `custom_*` sobreviven
+    /// al filtro de `loadIntegrationTasks` (que poda contra el
+    /// catálogo): mientras el agente exista y se muestre, su id
+    /// está en el catálogo fusionado.
+    static var customAgents: [PillDefinition] {
+        guard let data = UserDefaults.standard.data(forKey: JeslyCustomAgent.agentsKey),
+              let agents = try? JSONDecoder().decode([JeslyCustomAgent].self, from: data) else {
+            return []
+        }
+        return agents.filter(\.mostrar).map {
+            PillDefinition(id: $0.pillId, name: $0.name, color: $0.color,
+                           category: .agent, subtitle: "Agente propio", source: .agent)
+        }
+    }
+
+    /// Catálogo completo: las 9 estáticas + las propias visibles.
+    static var allMerged: [PillDefinition] { all + customAgents }
+
     /// Pills available in the current build target.
     static var available: [PillDefinition] {
         #if APPSTORE
-        all.filter { !$0.githubOnly }
+        allMerged.filter { !$0.githubOnly }
         #else
-        all
+        allMerged
         #endif
     }
 
@@ -137,8 +165,10 @@ enum PillCatalog {
     }
 
     /// Looks up a definition by task ID (nil if not in catalog), see `basePillId`.
+    /// Fase 7, sesión 10: busca en el catálogo fusionado, así las
+    /// pills propias (`custom_*`) también se encuentran.
     static func definition(for id: String) -> PillDefinition? {
         let pill = basePillId(id)
-        return all.first { $0.id == pill }
+        return allMerged.first { $0.id == pill }
     }
 }

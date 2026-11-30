@@ -79,7 +79,9 @@ final class JeslyVoiceStore: ObservableObject {
     /// Automático), única fuente desde que la vista separada se
     /// retiró en la sesión 6 (su `prepareTalker()` sin parámetros
     /// leía el store separado y se fue con ella).
-    func prepareTalker(provider: String?) {
-        talker.updateClient(JeslyAPIClient(), provider: provider)
+    /// Fase 7, sesión 10: `system` es el `trabajo` del agente
+    /// propio activo (nil = chat general de JESLY).
+    func prepareTalker(provider: String?, system: String? = nil) {
+        talker.updateClient(JeslyAPIClient(), provider: provider, system: system)
     }
 }

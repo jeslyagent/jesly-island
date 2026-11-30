@@ -228,12 +228,28 @@ public struct JeslyAPIClient: Sendable {
     /// El modelo NO se puede fijar: lo elige el router y vuelve en
     /// la respuesta. `attachments` son los ojos (§6).
     /// Porte verbatim del cliente de la isla actual.
+    ///
+    /// Fase 7, sesión 10: con un agente propio activo, `system`
+    /// (su `trabajo`) cambia el cuerpo a `messages`:
+    /// `[{role:"system",content:<trabajo>},{role:"user",content:<mensaje>}]`
+    /// (`routes/chat.ts` acepta `messages`; NO hay campo `system`
+    /// suelto). Sin agente (`system` nil o vacío), el cuerpo es el
+    /// de siempre (`message`): el chat JESLY normal no cambia.
     public func chat(
         message: String,
         provider: String? = nil,
-        attachments: [ChatAttachment] = []
+        attachments: [ChatAttachment] = [],
+        system: String? = nil
     ) async throws -> ChatResponse {
-        var body: [String: Any] = ["message": message]
+        var body: [String: Any]
+        if let system, !system.isEmpty {
+            body = ["messages": [
+                ["role": "system", "content": system],
+                ["role": "user", "content": message],
+            ]]
+        } else {
+            body = ["message": message]
+        }
         if let provider { body["provider"] = provider }
         if !attachments.isEmpty {
             body["attachments"] = attachments.map { attachment in

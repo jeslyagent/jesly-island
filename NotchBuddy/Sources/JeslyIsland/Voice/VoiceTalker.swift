@@ -42,19 +42,25 @@ final class VoiceTalker: NSObject, ObservableObject {
 
     private var client: JeslyAPIClient
     private var provider: String?
+    /// Fase 7, sesión 10: `trabajo` del agente propio activo (nil
+    /// = chat general de JESLY). Va como system del chat, igual que
+    /// en `chatJesly`.
+    private var system: String?
     private var recorder: AVAudioRecorder?
     private var player: AVAudioPlayer?
     private var recordingURL: URL?
 
-    init(client: JeslyAPIClient, provider: String? = nil) {
+    init(client: JeslyAPIClient, provider: String? = nil, system: String? = nil) {
         self.client = client
         self.provider = provider
+        self.system = system
         super.init()
     }
 
-    func updateClient(_ client: JeslyAPIClient, provider: String?) {
+    func updateClient(_ client: JeslyAPIClient, provider: String?, system: String? = nil) {
         self.client = client
         self.provider = provider
+        self.system = system
     }
 
     /// Empezar a grabar. Pide el permiso de micrófono de macOS la
@@ -100,7 +106,7 @@ final class VoiceTalker: NSObject, ObservableObject {
             let audio = try Data(contentsOf: url)
             let text = try await client.transcribe(audioData: audio, filename: "isla.wav", language: "es")
             lastHeard = text
-            let reply = try await client.chat(message: text, provider: provider)
+            let reply = try await client.chat(message: text, provider: provider, system: system)
             lastReply = reply.text
             let spoken = String(reply.text.prefix(1800))
             let wav = try await client.synthesize(text: spoken)

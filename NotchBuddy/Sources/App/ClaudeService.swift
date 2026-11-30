@@ -455,6 +455,22 @@ final class ClaudeService {
     private func chatJesly(query: String, context: PromptContext?, state: AppState, attachments: [ChatAttachment] = []) async {
         state.stateOverride = .thinking
         defer { state.stateOverride = nil }
+        // Fase 7, sesión 10: con un agente propio activo, su
+        // `trabajo` va como system del chat (ver `JeslyAPIClient.chat`:
+        // cuerpo `messages`). Agente apagado: no se llama a la API —
+        // el aviso claro de la isla, nunca `showError` (que pondría
+        // `state.view = .note` y sacaría al usuario del chat). El
+        // aviso también queda en el historial del agente (se guarda
+        // al final, como cada intercambio).
+        let agent = state.activeCustomAgent
+        if let agent, !agent.funciona {
+            state.chatHistory.append(ChatMessage(
+                role: .assistant,
+                content: "Este agente está apagado. Enciéndelo en Ajustes → JESLY → Mis agentes."
+            ))
+            state.saveActiveAgentHistory()
+            return
+        }
         var message = query
         var allAttachments = attachments
         if let context {
@@ -473,7 +489,8 @@ final class ClaudeService {
             let response = try await client.chat(
                 message: message,
                 provider: state.jeslyChatProvider,
-                attachments: allAttachments
+                attachments: allAttachments,
+                system: agent?.trabajo
             )
             let badge = response.vision.map { "Vio: \($0.provider) / \($0.model)" }
             state.chatHistory.append(ChatMessage(
@@ -491,6 +508,10 @@ final class ClaudeService {
                 content: "No pude hablar con la API. Revisa que esté arrancada."
             ))
         }
+        // Fase 7, sesión 10: el intercambio (usuario + respuesta o
+        // error) queda guardado en el historial del agente activo,
+        // si lo hay. Sin agente, no hace nada.
+        state.saveActiveAgentHistory()
     }
 
     /// Investigación profunda por el chat nativo (Fase 7, sesión 4).
@@ -522,6 +543,10 @@ final class ClaudeService {
                 content: "No pude investigar. \(error.localizedDescription)"
             ))
         }
+        // Fase 7, sesión 10: la investigación también queda en el
+        // historial del agente activo (la lupa no usa su `trabajo`,
+        // es una pregunta web; solo se guarda el intercambio).
+        state.saveActiveAgentHistory()
     }
 
     /// Descripción del último `promptContext` ya enviado a JESLY.

@@ -138,6 +138,58 @@ final class AppState: ObservableObject {
     @Published var jeslyChatProvider: String? {
         didSet { UserDefaults.standard.set(jeslyChatProvider, forKey: "com.jesly.island.chatProvider") }
     }
+    // Fase 7, sesión 10: agente propio activo en el chat nativo
+    // (nil = chat general de JESLY). Es el id del agente
+    // (`JeslyCustomAgent.id`, sin el prefijo `custom_` de la pill).
+    // Persistido: al relanzar, el agente sigue activo y su
+    // historial se restaura (`JeslyCustomAgentsStore.start()`).
+    @Published var activeCustomAgentId: String? {
+        didSet { UserDefaults.standard.set(activeCustomAgentId, forKey: JeslyCustomAgent.activeAgentKey) }
+    }
+
+    /// El agente activo, si existe (borrado = nil).
+    var activeCustomAgent: JeslyCustomAgent? {
+        guard let id = activeCustomAgentId else { return nil }
+        return JeslyCustomAgentsStore.shared.agent(id: id)
+    }
+
+    /// Historial general guardado en memoria mientras un agente
+    /// está activo: el chat general no se persiste (como hoy) y al
+    /// desactivar el agente vuelve lo que había. No va a
+    /// UserDefaults: es solo el intercambio de esta sesión.
+    private var stashedGeneralHistory: [ChatMessage] = []
+
+    /// Activa un agente (o vuelve al chat general con nil):
+    /// guarda el historial del saliente, carga el del entrante y
+    /// pone el proveedor JESLY. Sin agente, el historial
+    /// compartido de hoy sigue como estaba (decisión 4 de la
+    /// Fase 7: el eje nuevo es por agente, no por proveedor).
+    func setActiveCustomAgent(_ id: String?) {
+        guard id != activeCustomAgentId else { return }
+        if let current = activeCustomAgentId {
+            JeslyCustomAgentsStore.shared.saveHistory(chatHistory, for: current)
+        }
+        if id != nil, activeCustomAgentId == nil {
+            stashedGeneralHistory = chatHistory
+        }
+        activeCustomAgentId = id
+        if let id {
+            chatProvider = .jesly
+            chatHistory = JeslyCustomAgentsStore.shared.history(for: id)
+        } else {
+            chatHistory = stashedGeneralHistory
+            stashedGeneralHistory = []
+        }
+    }
+
+    /// Guarda el historial visible en el agente activo, si lo hay.
+    /// Se llama al terminar cada intercambio (chat, investigación,
+    /// voz): así el historial del agente queda al día sin esperar
+    /// a cambiar de agente.
+    func saveActiveAgentHistory() {
+        guard let id = activeCustomAgentId else { return }
+        JeslyCustomAgentsStore.shared.saveHistory(chatHistory, for: id)
+    }
     @Published var googleChatModel: String = ChatProvider.google.defaultModel {
         didSet { UserDefaults.standard.set(googleChatModel, forKey: "googleChatModel") }
     }
@@ -603,6 +655,10 @@ final class AppState: ObservableObject {
            !v.trimmingCharacters(in: .whitespaces).isEmpty { claudeModel = v }
         if let v = ud.string(forKey: "chatProvider"), let p = ChatProvider(rawValue: v) { chatProvider = p }
         if let v = ud.string(forKey: "com.jesly.island.chatProvider") { jeslyChatProvider = v }
+        // Fase 7, sesión 10: el agente activo persiste entre
+        // relanzamientos; su historial se restaura en
+        // `JeslyCustomAgentsStore.start()`.
+        if let v = ud.string(forKey: JeslyCustomAgent.activeAgentKey) { activeCustomAgentId = v }
         if let v = ud.string(forKey: "googleChatModel"), !v.isEmpty { googleChatModel = v }
         if let v = ud.string(forKey: "openAIChatModel"), !v.isEmpty { openAIChatModel = v }
         if let v = ud.string(forKey: "ollamaChatModel"), !v.isEmpty { ollamaChatModel = v }

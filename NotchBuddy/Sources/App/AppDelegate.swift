@@ -351,6 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         JeslyProposalStore.shared.start()    // Fase 3 sesión 2: tarjeta Propuesta/Permiso + reglas "Siempre"
         JeslyVoiceStore.shared.start()       // Fase 4 sesión 3: estado del demonio "Oye JESLY" (sondeo 5 s)
         JeslyWorkflowsStore.shared.start()   // Fase 5 sesión 1: workflows, habilidades y recordatorios (sondeo 15 s)
+        JeslyCustomAgentsStore.shared.start()  // Fase 7 sesión 10: agentes propios (pills + historial por agente)
         NotificationCenter.default.addObserver(self, selector: #selector(openSettingsFromNotification(_:)),
                                                name: .openFullSettings, object: nil)
         // After the greeting ends, fly Mochi back to the desktop if it was there at last quit

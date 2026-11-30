@@ -8,6 +8,8 @@ struct SettingsView: View {
     @ObservedObject private var jeslyStore = JeslyProposalStore.shared
     // JESLY (Fase 5, sesión 1): workflows, habilidades y recordatorios.
     @ObservedObject private var jeslyWorkflowsStore = JeslyWorkflowsStore.shared
+    // JESLY (Fase 7, sesión 10): agentes propios.
+    @ObservedObject private var jeslyCustomAgentsStore = JeslyCustomAgentsStore.shared
     @State private var apiKey: String = KeychainStore.shared.get("anthropic-api-key") ?? ""
     // JESLY (Fase 3): la clave se lee del llavero al abrir Ajustes; el
     // SecureField la oculta y solo se guarda con el botón Guardar.
@@ -803,6 +805,17 @@ struct SettingsView: View {
             .padding(6)
         }
             .settingsAnchor("jesly.digest")
+
+        // MARK: - JESLY agentes propios (Fase 7, sesión 10)
+
+        /// Pills propias de JC: un agente para cada trabajo. Cada uno
+        /// guarda su propio historial; se abre desde su pill (Active
+        /// pills) y habla por el chat nativo con proveedor JESLY.
+        /// Todo aquí, nada en la isla directamente.
+        GroupBox("Mis agentes") {
+            JeslyCustomAgentsView(store: jeslyCustomAgentsStore)
+        }
+            .settingsAnchor("jesly.customAgents")
     }
 
     // MARK: - Agents section
