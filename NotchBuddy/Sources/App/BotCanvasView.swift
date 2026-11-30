@@ -86,7 +86,7 @@ struct MiniBotCanvasView: View {
 
     var body: some View {
         GeometryReader { geo in
-            SmokeCloudView(size: min(geo.size.width, geo.size.height), state: task.state, isDancing: isDancing, compact: true)
+            SmokeCloudView(size: min(geo.size.width, geo.size.height), compact: true, state: task.state, isDancing: isDancing)
                 .frame(width: geo.size.width, height: geo.size.height)
         }
     }

@@ -35,9 +35,11 @@ public struct SmokeCloudView: View {
     /// Plegada (isla cerrada o mini): 30 fps en vez de 60.
     public var compact: Bool = false
     /// Estado de trabajo (sesión 18): ojos + halo + insignia.
-    public var state: BotState = .idle
-    /// Emote en curso (dura 1,8 s) o nil.
-    public var emote: BotEmote? = nil
+    /// Sin `public`: `BotState` es interno y un miembro público no
+    /// puede exponer un tipo interno (error del build 2026-11-30).
+    var state: BotState = .idle
+    /// Emote en curso (dura 1,8 s) o nil. Igual que `state`: interno.
+    var emote: BotEmote? = nil
     /// Instante en que empezó el emote.
     public var emoteSince: Date? = nil
     /// Baila a 112 BPM con la música (sesión 18).
@@ -50,7 +52,10 @@ public struct SmokeCloudView: View {
     @State private var stateSince: Date = Date()
     @State private var morphSmooth: CGFloat = 0
 
-    public init(size: CGFloat = 120, joySince: Date? = nil, listening: Bool = false, compact: Bool = false, state: BotState = .idle, emote: BotEmote? = nil, emoteSince: Date? = nil, isDancing: Bool = false, morph: CGFloat = 0) {
+    // Sin `public`: los parámetros `state`/`emote` usan los tipos
+    // internos `BotState`/`BotEmote` (error del build 2026-11-30).
+    // Todos los llamadores están en este mismo módulo.
+    init(size: CGFloat = 120, joySince: Date? = nil, listening: Bool = false, compact: Bool = false, state: BotState = .idle, emote: BotEmote? = nil, emoteSince: Date? = nil, isDancing: Bool = false, morph: CGFloat = 0) {
         self.size = size
         self.joySince = joySince
         self.listening = listening
