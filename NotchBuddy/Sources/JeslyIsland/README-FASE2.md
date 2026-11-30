@@ -3301,6 +3301,8 @@ curl -s -X POST http://127.0.0.1:3000/v1/tasks \
 
 **Verificación en vivo (JC, tras pull + build).** 1. En el agente, mandar «hola» → tocar la pill JESLY → el chat general NO muestra el «hola» (muestra el historial general). 2. Volver al agente → el «hola» sigue ahí. 3. Lo mismo con el botón «Chat with JESLY» de la tarjeta. 4. Regresión: entrar y salir varias veces no mezcla nada; la sesión 13 (respuesta en vuelo) sigue igual.
 
+**Resultado en vivo 2026-11-30 (JC): VERIFICADO.** «Los chats quedan limpios cuando escribo en el del otro»: el general ya no muestra la conversación del agente y viceversa.
+
 ## §46 — Sesión 15: el chat general de JESLY persiste su historial (2026-11-30)
 
 **Reporte de JC (2026-11-30):** al chatear con JESLY o con Jesly Code el chat sale en blanco, pero al chatear con el agente Infinite Smells aparece el historial de un chat viejo.
@@ -3317,3 +3319,5 @@ curl -s -X POST http://127.0.0.1:3000/v1/tasks \
 **Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en los 3 archivos; grep: `saveGeneralHistory`/`generalHistory` existen y se llaman en los 4 sitios (stash, `saveActiveAgentHistory`, `init`, en vuelo); ningún otro `chatHistory =` sin cubrir para el general (los que quedan son carpetas, agentes, `DemoEngine` guionada y Cmd+K).
 
 **Verificación en vivo (JC, tras pull + build).** 1. Chatear en el general, relanzar la app → el historial sigue ahí. 2. Entrar al agente y volver al general → el general sigue, el agente sigue con lo suyo. 3. Mandar un mensaje en el general y cambiar al agente ANTES de que responda → al volver al general aparece la respuesta, una sola vez (sin duplicar el marcador). 4. Cmd+K en el general y relanzar → sigue en blanco. 5. Regresión: sesiones 13 y 14 (en vuelo entre agentes, pill JESLY sale del agente) igual que antes.
+
+**Resultado parcial en vivo 2026-11-30 (JC):** punto 2 VERIFICADO («los chats quedan limpios cuando escribo en el del otro»: entrar al agente y volver al general sin mezclar). Pendientes: punto 1 (relanzar), punto 3 (en vuelo al general sin duplicar), punto 4 (Cmd+K).

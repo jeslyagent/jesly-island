@@ -2323,6 +2323,8 @@ Verificación en local: balance 0 Swift-aware; grep: 3 sitios `setActiveCustomAg
 
 Verificación en vivo (plan en README-FASE2.md §45): «hola» en el agente → pill JESLY → el general no lo muestra; volver al agente → sigue ahí; lo mismo con el botón; regresión: entrar/salir varias veces sin mezclar, sesión 13 igual.
 
+**Resultado en vivo 2026-11-30 (JC): VERIFICADO.** «Los chats quedan limpios cuando escribo en el del otro».
+
 ## Fix build Fase 8: `JeslyCustomAgent` Sendable (2026-11-30, sin compilar)
 
 El build en la Mac falló con `static property 'jeslyCode' is not concurrency-safe because non-'Sendable' type 'JeslyCustomAgent' may have shared mutable state` (Swift 6 del target; el `swiftc -typecheck` suelto no lo ve porque compila en modo Swift 5). Causa: la pill añadió `static let jeslyCode` y el struct tiene solo `var` (no Sendable). Arreglo: `public struct JeslyCustomAgent: Codable, Identifiable, Equatable, Sendable` — todos sus campos (String, Bool, Date) ya son Sendable, así que la conformidad es correcta. No hay otros `static let` de tipos propios en los archivos nuevos (el store solo tiene Strings y el `shared` con @MainActor).
@@ -2338,3 +2340,5 @@ Reporte JC: el general salía en blanco en cada relanzamiento mientras el agente
 Verificación en local: balance 0 Swift-aware en los 3 archivos; grep: `saveGeneralHistory`/`generalHistory` en los 4 sitios (stash, saveActiveAgentHistory, init, en vuelo); ningún otro `chatHistory =` sin cubrir para el general. Sin compilar: no se afirma que compila.
 
 Verificación en vivo (plan en README-FASE2.md §46): general → relanzar → sigue; agente ↔ general sin mezclar; en vuelo al general sin duplicar; Cmd+K en general y relanzar → en blanco; regresión sesiones 13 y 14.
+
+**Resultado parcial en vivo 2026-11-30 (JC):** punto 2 VERIFICADO («los chats quedan limpios cuando escribo en el del otro»). Pendientes: relanzar, en vuelo al general sin duplicar, Cmd+K.
