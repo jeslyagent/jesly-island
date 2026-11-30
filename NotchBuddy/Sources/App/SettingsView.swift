@@ -618,7 +618,11 @@ struct SettingsView: View {
                     .foregroundColor(state.activeIntegrations.count >= 4 ? .orange : .secondary)
 
                 Picker(String(localized: "settings.main-pill"), selection: $state.mainPillId) {
-                    ForEach(PillCatalog.available.filter { $0.category == .workspace && !$0.comingSoon }, id: \.id) { def in
+                    // Fase 7, sesión 12: el principal puede ser
+                    // CUALQUIER pill de la lista (todas las categorías,
+                    // en el orden del catálogo) — antes solo salían
+                    // las `.workspace` (VS Code, Cursor, Codex).
+                    ForEach(PillCatalog.available.filter { !$0.comingSoon }, id: \.id) { def in
                         Text(def.name).tag(def.id)
                     }
                 }

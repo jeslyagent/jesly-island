@@ -3221,3 +3221,29 @@ curl -s -X POST http://127.0.0.1:3000/v1/tasks \
 **Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en los 3 archivos; grep: 0 hits de `jesly_chat` / `jesly_voz` en Swift (los únicos restos son comentarios históricos en FORK-NOTAS y README, fuera del build); 1 definición de la pill JESLY (`jesly_propuestas`); el contador de la tarjeta sigue alimentado desde `totalCount` como hoy. No se afirma que compila: solo la Mac lo confirma.
 
 **Verificación en vivo (JC, tras pull + build).** 1. Ajustes → Active pills: UNA sola fila JESLY (sin "JESLY Chat" ni "JESLY Voz"); si tenía las dos viejas activas, desaparecen y quedan 2 sitios libres. 2. En la isla, tocar la pill JESLY → se abre el chat nativo con proveedor JESLY (chip "JESLY · Automático") y el micrófono con el chip "Oye JESLY" a la vista. 3. Crear una propuesta de prueba por curl → la tarjeta de permiso se abre SOLA (las propuestas no se perdieron). 4. Decir "Oye JESLY" → el chip cambia de estado y el ciclo de voz responde (la voz no se perdió). 5. Regresión: una pill propia (`custom_*`) sigue abriendo su agente con su chip; el chat JESLY sin agente sigue igual; GitHub/Vercel intactos.
+
+## §42 — Fase 7, sesión 12: el principal puede ser CUALQUIER pill (2026-11-30)
+
+**Decisión de JC (2026-11-30, en el chat):** el selector de pill Principal en Ajustes solo muestra 3 (VS Code, Cursor, Codex) y JC quiere poder elegir CUALQUIERA de la lista como principal.
+
+**Causa (verificada por lectura):** la restricción era la categoría `.workspace`, en CUATRO sitios (no tres): (1) el Picker de `SettingsView.swift:621` filtraba `PillCatalog.available.filter { $0.category == .workspace && !$0.comingSoon }`; (2) el `init` de `AppState` (~línea 694) solo restauraba el `mainPill` guardado si era `.workspace`; (3) la validación en `AppState.loadIntegrationTasks` (~línea 824) reseteaba `mainPillId` al default si no era `.workspace`; (4) `AppState.setMainPill` (~línea 853) rechazaba todo lo que no fuera `.workspace`. Las pills `.workspace` son solo 3: VS Code, Cursor, Codex.
+
+**Diseño (solo fork, sin servidor):**
+- Picker: lista TODAS las pills disponibles no-comingSoon, de todas las categorías, en el orden del catálogo — JESLY (`jesly_propuestas`, `.agent`), GitHub/Vercel (`.service`) y las pills propias `custom_*` de la sesión 10 (que ya vienen en `PillCatalog.available` vía `allMerged`). El texto del Picker (`settings.main-pill`) no cambia.
+- `setMainPill`: acepta cualquier id en `PillCatalog.available` que no sea comingSoon (sin exigir `.workspace`). El resto queda igual (saca el id de `activeIntegrations`, recarga, `setFocus`).
+- `loadIntegrationTasks` e `init`: la validación acepta cualquier pill del catálogo no-comingSoon como principal; el fallback `defaultMainPillId` (`integration_claude`) se queda para cuando el id guardado ya no existe.
+- NO cambia nada del significado de principal: sigue siendo la pill siempre activa (siempre cargada como tarea, nunca en `activeIntegrations`, y `focusId` cae a ella). La invariante "mainPillId nunca en activeIntegrations" se queda. El máximo de 4 activas se mantiene.
+
+**Verificado por lectura (no inventado):**
+- `DemoEngine` usa `mainPillId` solo como id de tarea (`tasks.first(where: { $0.id == s.mainPillId })`, foco por defecto): no asume categoría — un principal `.agent`/`.service`/`custom_*` funciona igual, porque `loadIntegrationTasks` siempre carga la pill principal como tarea.
+- `removeTask`: `isProtected = id == mainPillId` (por id, no por categoría) — un principal de cualquier categoría se resetea en vez de borrarse, como hoy.
+- `sortTasksByCatalog`: ordena por el orden del catálogo; su caso especial solo mueve las tareas no declaradas detrás de `integration_claude` — orden, no categoría del principal. No se rompe.
+- `pillRow` ("Main") y `toggleIntegration` comparan por id (`def.id == state.mainPillId`, `id != mainPillId`) — sin categoría. No se rompen.
+- `agentSessionActive` (`IslandViewContent:2313`): el layout de ticker solo aplica a pills `.workspace`/`.agent` con sesión activa — un principal `.service` simplemente no muestra ese layout (correcto: los servicios no tienen sesiones). No se rompe.
+- Los demás `.workspace` del árbol (`IntentParser`, `SharedSessions`, sección de Ajustes) no tocan el principal: resolución de voz por categoría, orden y agrupación. Sin tocar.
+
+**Archivos (2 tocados + docs):** `App/SettingsView.swift` (Picker sin filtro `.workspace`), `App/AppState.swift` (init, validación de `loadIntegrationTasks`, `setMainPill` y comentario de `removeTask`). NO tocado: el máximo de 4 activas, la fusión `allMerged`, propuestas/tarjeta de sesión, guarda de hooks, workflows, el servidor, bundle id, entitlements, `project.yml`, `DemoEngine`, `sortTasksByCatalog`.
+
+**Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en los 2 archivos; grep: 0 restos del filtro `.workspace` en el Picker, `setMainPill` y las validaciones de `loadIntegrationTasks` e `init`; el Picker lista las 7 estáticas + las propias. No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).** 1. Ajustes → Active pills → Principal: la lista trae TODAS las pills (VS Code, Cursor, Codex, Gemini CLI, JESLY, Vercel, GitHub y las propias). 2. Elegir JESLY como principal → la pill JESLY queda siempre activa (etiqueta "Main" en su fila, nunca en activeIntegrations) y la isla la muestra como foco. 3. Cerrar y reabrir la app → JESLY sigue siendo el principal (persistió). 4. Elegir otra (p. ej. una propia) y volver a VS Code → cambia sin errores. 5. Regresión: el máximo de 4 activas sigue, las propuestas se abren solas, el chat JESLY y "Oye JESLY" intactos.

@@ -691,7 +691,7 @@ final class AppState: ObservableObject {
         if let d = ud.data(forKey: "activeIntegrations"),
            let a = try? JSONDecoder().decode([String].self, from: d) { activeIntegrations = Set(a) }
         if let v = ud.string(forKey: "mainPill"), !v.isEmpty,
-           PillCatalog.available.contains(where: { $0.id == v && $0.category == .workspace && !$0.comingSoon }) {
+           PillCatalog.available.contains(where: { $0.id == v && !$0.comingSoon }) {
             mainPillId = v
         }
         if let d = ud.data(forKey: "claudePlanUsage"),
@@ -739,7 +739,7 @@ final class AppState: ObservableObject {
     }
 
     func removeTask(id: String) {
-        // mainPillId: always reset, never remove (the active workspace tool)
+        // mainPillId: always reset, never remove (the always-on main pill)
         // activeIntegrations: also reset (user declared it active, keep it as idle)
         let isProtected = id == mainPillId
         let isActiveDecl = PillCatalog.definition(for: id) != nil && activeIntegrations.contains(id)
@@ -820,8 +820,10 @@ final class AppState: ObservableObject {
         // Sanitize: remove saved IDs not in catalog
         let catalogIds = Set(catalog.map { $0.id })
         activeIntegrations = activeIntegrations.filter { catalogIds.contains($0) }
-        // Validate mainPillId: must be a non-comingSoon workspace pill in the catalog
-        if !PillCatalog.available.contains(where: { $0.id == mainPillId && $0.category == .workspace && !$0.comingSoon }) {
+        // Validate mainPillId: must be a non-comingSoon pill in the
+        // catalog (Fase 7, sesión 12: cualquier categoría — antes
+        // solo `.workspace`, por eso el Picker solo mostraba 3).
+        if !PillCatalog.available.contains(where: { $0.id == mainPillId && !$0.comingSoon }) {
             mainPillId = PillCatalog.defaultMainPillId
         }
         // mainPillId must never be in activeIntegrations (migration + invariant)
@@ -847,10 +849,12 @@ final class AppState: ObservableObject {
     /// Toggle a catalog pill on/off.
     /// mainPillId: never toggleable (change via the Main picker first).
     /// Max 4 non-main pills active at once.
-    /// Switch the always-on workspace pill. Mirrors what the Settings Picker does.
+    /// Switch the always-on main pill (Fase 7, sesión 12: cualquier
+    /// pill del catálogo, no solo `.workspace`). Mirrors what the
+    /// Settings Picker does.
     func setMainPill(_ id: String) {
         guard PillCatalog.available.contains(where: {
-            $0.id == id && $0.category == .workspace && !$0.comingSoon
+            $0.id == id && !$0.comingSoon
         }) else { return }
         mainPillId = id
         activeIntegrations.remove(id)
