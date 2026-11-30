@@ -1186,7 +1186,7 @@ struct NotionPage: Identifiable {
 enum ChatRole { case user, assistant }
 
 struct ChatMessage: Identifiable, Equatable {
-    let id = UUID()
+    let id: UUID
     let role: ChatRole
     var content: String   // var for streaming updates
     // Fase 7, sesión 2: meta de JESLY (chat unificado). Solo los
