@@ -2322,3 +2322,7 @@ Reporte JC: dijo «hola» en el chat del agente Revisor Infinite Smells, entró 
 Verificación en local: balance 0 Swift-aware; grep: 3 sitios `setActiveCustomAgent(nil)` (pill JESLY, botón, X del chip); los caminos de agente siguen con su id. Sin compilar: no se afirma que compila.
 
 Verificación en vivo (plan en README-FASE2.md §45): «hola» en el agente → pill JESLY → el general no lo muestra; volver al agente → sigue ahí; lo mismo con el botón; regresión: entrar/salir varias veces sin mezclar, sesión 13 igual.
+
+## Fix build Fase 8: `JeslyCustomAgent` Sendable (2026-11-30, sin compilar)
+
+El build en la Mac falló con `static property 'jeslyCode' is not concurrency-safe because non-'Sendable' type 'JeslyCustomAgent' may have shared mutable state` (Swift 6 del target; el `swiftc -typecheck` suelto no lo ve porque compila en modo Swift 5). Causa: la pill añadió `static let jeslyCode` y el struct tiene solo `var` (no Sendable). Arreglo: `public struct JeslyCustomAgent: Codable, Identifiable, Equatable, Sendable` — todos sus campos (String, Bool, Date) ya son Sendable, así que la conformidad es correcta. No hay otros `static let` de tipos propios en los archivos nuevos (el store solo tiene Strings y el `shared` con @MainActor).

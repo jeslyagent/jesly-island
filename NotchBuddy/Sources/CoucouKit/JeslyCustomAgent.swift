@@ -11,7 +11,7 @@ import Foundation
 /// también vive aquí y los targets de iPhone compilan CoucouKit sin
 /// JeslyIsland — el modelo no puede depender de nada de la isla.
 /// Solo datos Codable: sin AppState, sin store, sin cliente.
-public struct JeslyCustomAgent: Codable, Identifiable, Equatable {
+public struct JeslyCustomAgent: Codable, Identifiable, Equatable, Sendable {
     public var id: String
     public var name: String
     /// Hex de la paleta fija (`palette`): sin picker libre.
