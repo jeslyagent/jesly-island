@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
-# Builds, notarizes and publishes Coucou for macOS (GitHub build).
+# Builds, notarizes and publishes Jesly Agent for macOS (GitHub build).
 #
 #   ./scripts/release.sh 0.1.2            build, sign, notarize, staple, tag, publish
 #   ./scripts/release.sh 0.1.2 --finish   finish after an interrupted notarization wait
+#
+# JESLY (2026-11-29, decisión de JC): este script está DORMIDO — exige
+# Developer ID + notarización + iCloud y JC decidió ad-hoc sin publicar
+# (no se publica JESLY por ahora). PROFILE_NAME, el grep de entitlements
+# iCloud, el perfil de notario "coucou-notary" y --repo Louis-CFM/coucou
+# son del upstream: no se inventa identidad ni repo nuevos. Si se ejecuta,
+# falla en el chequeo de identidad con su propio error (esperado); antes
+# de cualquier release real de JESLY habría que re-apuntarlo (repo propio,
+# sin Developer ID ni iCloud).
 #
 # Run it from a clean checkout of main. CFBundleShortVersionString in
 # NotchBuddy/project.yml must match the version, and CHANGELOG.md needs a
@@ -13,8 +22,8 @@ VERSION="${1:?Usage: $0 <version> [--finish]}"
 MODE="${2:-}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="/tmp/coucou-release-$VERSION"
-APP="$BUILD_DIR/Coucou.app"
-ZIP="$BUILD_DIR/Coucou.zip"
+APP="$BUILD_DIR/Jesly Agent.app"
+ZIP="$BUILD_DIR/Jesly Agent.zip"
 COMMIT_FILE="$BUILD_DIR/commit"
 TAG="v$VERSION"
 
@@ -137,7 +146,7 @@ ditto -c -k --keepParent "$APP" "$ZIP"
 echo "Release zip ready: $ZIP"
 
 # ── 6. Tag the built commit + GitHub release ──────────────────────────────────
-NOTES="Coucou $VERSION for macOS 15 or later (Apple silicon and Intel).
+NOTES="Jesly Agent $VERSION for macOS 15 or later (Apple silicon and Intel).
 
 Signed with a Developer ID and notarized by Apple.
 
@@ -147,8 +156,8 @@ $CHANGES
 
 ## Install
 
-1. Download Coucou.zip below and unzip it.
-2. Move Coucou.app to your Applications folder, replacing the old one if you have it.
+1. Download Jesly Agent.zip below and unzip it.
+2. Move Jesly Agent.app to your Applications folder, replacing the old one if you have it.
 3. Launch it, and click Open when macOS asks you to confirm.
 
 Linux and Windows: see the [README](https://github.com/Louis-CFM/coucou#readme)."
@@ -169,7 +178,7 @@ git push origin "$TAG"
 
 gh release create "$TAG" "$ZIP" \
   --repo Louis-CFM/coucou \
-  --title "Coucou $VERSION" \
+  --title "Jesly Agent $VERSION" \
   --latest \
   --notes "$NOTES"
 

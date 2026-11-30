@@ -10,11 +10,17 @@
 #   ./scripts/cloud-test-build.sh
 #
 # The normal release (scripts/release.sh, Release configuration) is unchanged.
+#
+# JESLY (2026-11-29, decisión de JC): este script está DORMIDO — exige
+# Developer ID + CloudKit y JC decidió ad-hoc sin iCloud (no se publica
+# JESLY por ahora). PROFILE_NAME y CONTAINER son de Louis Raillé, no de
+# JESLY: no se inventa perfil ni contenedor nuevos. Si se ejecuta, falla
+# en el chequeo de identidad con su propio error (esperado).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="/tmp/coucou-cloud-test"
-APP="$BUILD_DIR/Coucou.app"
+APP="$BUILD_DIR/Jesly Agent.app"
 PROFILE_NAME="Coucou Developer ID"
 APP_ID="256AUJ9555.fr.louisraille.NotchBuddy"
 CONTAINER="iCloud.fr.louisraille.Coucou"
@@ -82,7 +88,7 @@ echo
 echo "✓ Built $APP (Developer ID, not notarized)."
 echo
 echo "To test:"
-echo "  1. Quit any other Coucou (menu bar icon → Quit) and stop it in Xcode."
+echo "  1. Quit any other Jesly Agent (menu bar icon → Quit) and stop it in Xcode."
 echo "  2. open $APP"
 echo "  3. tail -f ~/Library/Logs/NotchBuddy/nb.log | grep PhoneLink"
 echo "  4. Developer ID builds use the Production CloudKit environment: run the iPhone"
