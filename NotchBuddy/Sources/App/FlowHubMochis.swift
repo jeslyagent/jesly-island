@@ -57,7 +57,8 @@ struct HubLiveMochi: View {
     var state: BotState = .idle
 
     var body: some View {
-        SmokeCloudView(size: size)
+        // Sesión 18: el estado ya llegaba como parámetro y se ignoraba.
+        SmokeCloudView(size: size, state: state)
             .frame(width: size, height: size * 0.75)
     }
 }

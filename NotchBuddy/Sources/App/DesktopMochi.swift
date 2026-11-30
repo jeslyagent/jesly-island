@@ -14,6 +14,12 @@ final class DesktopBotViewState: ObservableObject {
     @Published var paused: Bool = false
     /// Mouse is over Mochi's body — drives hover scale animation.
     @Published var isHovered: Bool = false
+    /// Última vez que un agente terminó (sesión 18): la nube sonríe
+    /// 1,8 s con ojos felices y chispas, como el saltito de alegría.
+    @Published var lastFinishedAt: Date? = nil
+    /// Última vez que saltó una alerta (sesión 18): la nube se
+    /// sorprende 1,8 s (ojos grandes, boca en "o").
+    @Published var lastSurprisedAt: Date? = nil
     /// Bot center in the same coord space as AppState.mousePosition (DesktopSpace, y-down).
     /// Updated every poll frame; Canvas reads it inside TimelineView — @Published not needed.
     var lookOrigin: CGPoint = .zero
@@ -34,7 +40,17 @@ struct DesktopBotView: View {
         // al controlador, que sigue usándolo para emotes y sonidos; ya no
         // dibuja nada. `viewState.paused` ya no pausa el dibujo: la nube
         // anima sola (TimelineView interno de SmokeCloudView).
-        SmokeCloudView(size: 120, listening: appState.voiceActive)
+        // Sesión 18: el flotante muestra el estado efectivo (dormido si
+        // lleva rato sin agente activo ni mouse cerca) y los emotes de
+        // terminado/alerta que el controlador ya disparaba en el engine.
+        let finishedEmote = viewState.lastFinishedAt.map { (BotEmote.happy, $0) }
+        let surprisedEmote = viewState.lastSurprisedAt.map { (BotEmote.surprised, $0) }
+        let emoteEvent = [finishedEmote, surprisedEmote].compactMap { $0 }.max(by: { $0.1 < $1.1 })
+        SmokeCloudView(
+            size: 120, listening: appState.voiceActive,
+            state: viewState.isSleeping ? .sleeping : appState.effectiveState,
+            emote: emoteEvent?.0, emoteSince: emoteEvent?.1
+        )
             .scaleEffect(viewState.isHovered ? 1.07 : 1.0)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: viewState.isHovered)
     }
@@ -379,6 +395,8 @@ final class DesktopMochiController {
             .sink { [weak self] newState in
                 guard let self, self.phase == .onDesktop else { return }
                 if newState == .finished {
+                    // Sesión 18: la nube también lo ve (sin tocar el engine).
+                    self.viewState?.lastFinishedAt = .now
                     self.engine?.triggerEmote(.happy, duration: 1.2, silent: true)
                 }
             }
@@ -401,6 +419,8 @@ final class DesktopMochiController {
 
             if alertActive {
                 guard self.phase == .onDesktop else { return }
+                // Sesión 18: la nube también lo ve (sin tocar el engine).
+                self.viewState?.lastSurprisedAt = .now
                 self.engine?.triggerEmote(.surprised)
                 self.phase = .retracting
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in

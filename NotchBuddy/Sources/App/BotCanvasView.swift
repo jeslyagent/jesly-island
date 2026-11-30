@@ -4,14 +4,21 @@ import SwiftUI
 /// Reemplaza el dibujo de Mochi (`BotEngine`): la API se mantiene
 /// (`state`, `particleOverhang`, `lookOriginOverride`, `paused`) para no
 /// tocar a sus llamadores (`IslandRootView`, `IslandWindowController`,
-/// `CornerIsland`). `BotEngine` sigue en el árbol pero ya no dibuja la isla;
-/// los estados de ánimo, bailes, morph y voz de Mochi no tienen equivalente
-/// en la nube (respira, parpadea y sonríe al escuchar).
+/// `CornerIsland`). `BotEngine` sigue en el árbol pero ya no dibuja la isla.
+/// Sesión 18: la nube sí anima los estados de Coucou — su estado viene
+/// de `state.effectiveState` (la tarea enfocada o el `stateOverride`),
+/// el morph del arrastre de archivo (`state.fileDragOver`) y los emotes
+/// de prueba con un toque en la nube expandida.
 struct BotCanvasView: View {
     @ObservedObject var state: AppState
     var particleOverhang: CGFloat = 0
     var lookOriginOverride: CGPoint? = nil
     var paused: Bool = false
+
+    /// Emote de prueba (sesión 18): tocar la nube expandida cicla
+    /// guiño → feliz → enamorada → orgullosa → sorprendida → nada.
+    @State private var demoEmote: BotEmote? = nil
+    @State private var demoEmoteSince: Date = Date()
 
     var body: some View {
         // Oculta en el notch: BotPlacement ya la pone a opacidad 0, así
@@ -27,8 +34,19 @@ struct BotCanvasView: View {
                     size: min(geo.size.width, geo.size.height),
                     listening: state.voiceActive,
                     // Plegada: 30 fps como Mochi; abierta: 60 fps.
-                    compact: state.mode != .expanded
+                    compact: state.mode != .expanded,
+                    // Sesión 18: el estado es el de la tarea enfocada
+                    // (`effectiveState`); el morph, el arrastre de
+                    // archivo encima de la isla.
+                    state: state.effectiveState,
+                    emote: demoEmote,
+                    emoteSince: demoEmoteSince,
+                    morph: state.fileDragOver ? 1 : 0
                 )
+                .onTapGesture {
+                    guard state.mode == .expanded else { return }
+                    cycleDemoEmote()
+                }
                 // Alineada ABAJO, no al centro: es la compensación que
                 // BotEngine hacía a mano (cy = H/2 + overhang/2).
                 // Centrada, la nube quedaba 20 pt demasiado alta y la
@@ -43,6 +61,15 @@ struct BotCanvasView: View {
             }
         }
     }
+
+    /// Cicla el emote de prueba (sesión 18). Solo en la isla expandida:
+    /// en la plegada el toque abre la isla.
+    private func cycleDemoEmote() {
+        let order: [BotEmote?] = [nil, .wink, .happy, .love, .proud, .surprised]
+        let index = order.firstIndex(of: demoEmote) ?? 0
+        demoEmote = order[(index + 1) % order.count]
+        demoEmoteSince = Date()
+    }
 }
 
 /// Mini nube para las pills de agente y la esquina (antes mini Mochi).
@@ -50,13 +77,16 @@ struct BotCanvasView: View {
 /// el color de la tarea se ignora: la nube es blanca por diseño.
 /// Compacta siempre: las minis de Mochi corrían a 30 fps
 /// (`MochiFrameClock.miniFPS`); la nube corría a 60.
+/// Sesión 18: la mini muestra el estado de su tarea y baila con la
+/// música (`isDancing` ya llegaba de `IslandViewContent`/`SpotifyViews`
+/// y se ignoraba).
 struct MiniBotCanvasView: View {
     let task: AgentTask
     var isDancing: Bool = false
 
     var body: some View {
         GeometryReader { geo in
-            SmokeCloudView(size: min(geo.size.width, geo.size.height), compact: true)
+            SmokeCloudView(size: min(geo.size.width, geo.size.height), state: task.state, isDancing: isDancing, compact: true)
                 .frame(width: geo.size.width, height: geo.size.height)
         }
     }

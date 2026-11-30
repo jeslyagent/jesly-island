@@ -15,6 +15,48 @@ import Foundation
 /// - Parpadeos: cada pocos segundos, los ojos se cierran un instante.
 /// - Ojos que siguen el cursor: las pupilas se mueven hacia el mouse.
 /// - Saltito de alegría: al terminar un agente, la nube salta.
+/// - Sesión 18: estados de trabajo, emotes, baile a 112 BPM, morph a
+///   buzón y partículas — la nube sigue blanca; el estado se ve en los
+///   ojos, el halo y la insignia, nunca tiñendo el cuerpo.
+/// Forma de los ojos de la nube (sesión 18).
+public enum SmokeEyeShape: Sendable {
+    case pill, wide, dot, line, flat, happy, closed, spiral, tired, wink
+}
+
+/// Boca de la nube (sesión 18).
+public enum SmokeMouth: Sendable {
+    case none, smile, bigSmile, o, open, flat
+}
+
+/// Partícula de la nube (sesión 18), dibujada como path, sin imágenes.
+public enum SmokeParticleKind: Sendable {
+    case heart, star, spark, sweat, z
+}
+
+/// Un fotograma de partícula: desplazamiento en unidades de `baseRadius`
+/// (Y negativa = sube), opacidad y escala. Todo valores, Sendable.
+public struct SmokeParticleFrame: Sendable {
+    public let offset: CGVector
+    public let opacity: Double
+    public let scale: Double
+}
+
+/// Baile a 112 BPM (sesión 18): desplazamiento en unidades de
+/// `baseRadius` y giro en radianes.
+public struct SmokeDanceFrame: Sendable {
+    public let dx: Double
+    public let dy: Double
+    public let rotation: Double
+}
+
+/// Forma del morph 0...1 hacia buzón (sesión 18).
+public struct SmokeMorphFrame: Sendable {
+    public let widthScale: Double
+    public let heightScale: Double
+    public let cornerRadius: Double
+    public let slotOpacity: Double
+}
+
 public enum SmokeCharacter {
     /// Escala de la respiración en el instante `time` (segundos).
     /// Periodo 3 s, amplitud ±3%: despacio, como Coucou en espera.
@@ -70,5 +112,165 @@ public enum SmokeCharacter {
     public static func isHopping(elapsed: TimeInterval?) -> Bool {
         guard let elapsed else { return false }
         return elapsed >= 0 && elapsed <= 0.6
+    }
+
+    // MARK: - Sesión 18: estados, emotes, baile, morph, partículas
+    //
+    // Todo puro y sin `BotState`/`BotEmote`: la vista traduce el estado
+    // de Coucou a estos parámetros (la tabla vive en `SmokeCloudView`).
+    // Se prueba sin compilar la app (`tests/SmokeCharacterTests.swift`).
+
+    /// Respiración con periodo y amplitud: en espera 3 s ±3%; dormida
+    /// (`slow`) 5 s ±5%, más lenta y profunda, como Coucou.
+    public static func breathScale(at time: TimeInterval, slow: Bool) -> Double {
+        if slow { return 1.0 + 0.05 * sin(2.0 * .pi * time / 5.0) }
+        return breathScale(at: time)
+    }
+
+    /// Apertura de cada ojo (1 = abierto, 0 = cerrado) según la forma
+    /// y el parpadeo en curso (`blink` = `eyeOpenness(at:)`).
+    public static func eyeOpenness(
+        for shape: SmokeEyeShape,
+        blink: Double
+    ) -> (left: Double, right: Double) {
+        switch shape {
+        case .pill, .wide, .dot, .spiral:
+            return (blink, blink)
+        case .happy:
+            return (1, 1)
+        case .closed, .line:
+            return (0.08, 0.08)
+        case .flat:
+            return (0.12, 0.12)
+        case .tired:
+            return (0.35, 0.35)
+        case .wink:
+            return (blink, 0.08)
+        }
+    }
+
+    /// Dirección de la mirada, en unidades normalizadas (-1...1):
+    /// pensando mira arriba; buscando escanea de lado a lado
+    /// (como `BotEngine` con `cfg.scans`); si no, cero.
+    public static func lookOffset(
+        thinking: Bool,
+        scanning: Bool,
+        at time: TimeInterval
+    ) -> CGVector {
+        if thinking { return CGVector(dx: 0.35, dy: -0.55) }
+        if scanning { return CGVector(dx: 0.6 * sin(time * 2.6), dy: -0.06) }
+        return .zero
+    }
+
+    /// Rebote continuo (aprobación): 0...`amplitude`, periodo 0,9 s.
+    public static func bounceHeight(at time: TimeInterval, amplitude: Double = 6.0) -> Double {
+        amplitude * (0.5 - 0.5 * cos(2.0 * .pi * time / 0.9))
+    }
+
+    /// Sacudida horizontal (error): ±2 pt a 40 rad/s.
+    public static func shakeOffset(at time: TimeInterval) -> Double {
+        2.0 * sin(time * 40.0)
+    }
+
+    /// Ángulo de vuelta (terminado: 1 vuelta en 0,95 s; mareada: 2 en
+    /// 1,3 s, como `BotEngine.doRoll`): arranque y frenada suaves.
+    /// Pasada la duración vale 2π × vueltas, o sea, identidad.
+    public static func spinAngle(elapsed: TimeInterval, turns: Double, duration: Double) -> Double {
+        guard duration > 0 else { return 0 }
+        let t = min(1.0, max(0.0, elapsed / duration))
+        let eased = t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+        return 2.0 * .pi * turns * eased
+    }
+
+    /// Baile a 112 BPM, como `BotEngine.applyDance`: rebote, balanceo
+    /// y giro, en unidades de `baseRadius` (dx/dy) y radianes.
+    public static func danceFrame(at time: TimeInterval) -> SmokeDanceFrame {
+        let beat = time * 112.0 / 60.0
+        let wave = sin(.pi * beat)
+        let hop = abs(wave)
+        return SmokeDanceFrame(dx: 0.08 * wave, dy: -0.20 * hop, rotation: 0.10 * wave)
+    }
+
+    /// Forma del morph 0...1 (hacia buzón): la nube se ensancha, se
+    /// achata, las esquinas se cierran y aparece la ranura.
+    public static func morphFrame(morph: Double) -> SmokeMorphFrame {
+        let m = min(1.0, max(0.0, morph))
+        return SmokeMorphFrame(
+            widthScale: 1.0 + 0.35 * m,
+            heightScale: 1.0 - 0.25 * m,
+            cornerRadius: 1.0 - 0.70 * m,
+            slotOpacity: m
+        )
+    }
+
+    /// Aplastar y estirar al saltar: con `hopHeight` 10 pt, x 0,875 / y 1,167.
+    public static func squashScale(hopHeight: Double) -> (x: Double, y: Double) {
+        (x: max(0.85, 1.0 - hopHeight / 80.0), y: min(1.2, 1.0 + hopHeight / 60.0))
+    }
+
+    /// ¿Sigue activo un emote que empezó hace `elapsed` segundos?
+    /// Dura 1,8 s, como `BotEngine.triggerEmote`.
+    public static func isEmoteActive(elapsed: TimeInterval, duration: Double = 1.8) -> Bool {
+        elapsed >= 0 && elapsed <= duration
+    }
+
+    /// Un fotograma de partícula emitida: `seed` escalona el nacimiento
+    /// (0,14 s por semilla), sube `rise` y se desvanece en `life`.
+    /// Nil antes de nacer o tras morir.
+    public static func particleFrame(
+        seed: Int,
+        elapsed: TimeInterval,
+        life: Double,
+        rise: Double,
+        drift: Double
+    ) -> SmokeParticleFrame? {
+        let age = elapsed - Double(seed) * 0.14
+        guard age >= 0, age <= life, life > 0 else { return nil }
+        return particleFrameAt(age: age, seed: seed, life: life, rise: rise, drift: drift)
+    }
+
+    /// Partícula ambiental en ciclo continuo (Z al dormir): nace cada
+    /// `period` segundos, escalonada por `seed`. Nil fuera de su vida.
+    public static func ambientParticle(
+        seed: Int,
+        time: TimeInterval,
+        period: Double,
+        life: Double,
+        rise: Double,
+        drift: Double
+    ) -> SmokeParticleFrame? {
+        guard period > 0 else { return nil }
+        let age = (time + Double(seed) * period / 3.0).truncatingRemainder(dividingBy: period)
+        guard age <= life else { return nil }
+        return particleFrameAt(age: age, seed: seed, life: life, rise: rise, drift: drift)
+    }
+
+    /// Gota de sudor (límite de ritmo): baja por el lado derecho en un
+    /// ciclo de 2 s y vuelve a empezar.
+    public static func sweatFrame(at time: TimeInterval) -> SmokeParticleFrame? {
+        let age = time.truncatingRemainder(dividingBy: 2.0)
+        let p = age / 2.0
+        return SmokeParticleFrame(
+            offset: CGVector(dx: 0.55, dy: -0.5 + 0.9 * p),
+            opacity: age < 1.6 ? 1.0 : 1.0 - (age - 1.6) / 0.4,
+            scale: 1.0
+        )
+    }
+
+    /// Opacidad de un punto de la insignia de trabajo (3 puntos que laten).
+    public static func badgeDotOpacity(index: Int, time: TimeInterval) -> Double {
+        0.35 + 0.65 * (0.5 - 0.5 * cos(2.0 * .pi * (time * 1.5 + Double(index) * 0.33)))
+    }
+
+    private static func particleFrameAt(
+        age: Double, seed: Int, life: Double, rise: Double, drift: Double
+    ) -> SmokeParticleFrame {
+        let p = age / life
+        let opacity = p < 0.1 ? p / 0.1 : 1.0 - (p - 0.1) / 0.9
+        return SmokeParticleFrame(
+            offset: CGVector(dx: drift * sin(age * 2.0 + Double(seed)), dy: -rise * p),
+            opacity: opacity,
+            scale: 0.7 + 0.3 * p
+        )
     }
 }
