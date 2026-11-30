@@ -242,7 +242,7 @@ final class ClaudeService {
     /// The relay's turns, as plain text: they never mix with the API's content blocks.
     private var relayHistory: [(user: String, assistant: String)] = []
 
-    private func chatThroughSubscription(_ provider: ChatProvider, query: String, context: PromptContext?, state: AppState) async {
+    private func chatThroughSubscription(_ provider: ChatProvider, query: String, context: PromptContext?, state: AppState, askedAgent: String?, askedFolder: String?) async {
         guard let cli = provider.installedCLI else {
             let tool = provider.subscriptionCLIs.first?.displayName ?? provider.displayName
             await showError(String(format: String(localized: "chat.subscriptions.error.missing"), tool), state: state)
@@ -291,7 +291,9 @@ final class ClaudeService {
         do {
             let text = try await CLIRelay.ask(cli, request)
             relayHistory.append((user: historyContext.map { "\($0)\n\n\(query)" } ?? query, assistant: text))
-            state.chatHistory.append(ChatMessage(role: .assistant, content: text))
+            // Sesión 13: la respuesta del CLI tarda (y JC puede
+            // cambiar de agente mientras tanto) — va donde preguntó.
+            state.appendChatReply(ChatMessage(role: .assistant, content: text), fromAgent: askedAgent, folder: askedFolder)
             state.stateOverride = nil
             state.view = .prompt
             NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.happy)
@@ -329,7 +331,12 @@ final class ClaudeService {
 
     // MARK: - Chat (multi-turn, natural text + web search)
 
-    func chat(query: String, context: PromptContext?, state: AppState, attachments: [ChatAttachment] = [], research: Bool = false) async {
+    /// Sesión 13: `askedAgent`/`askedFolder` son el agente y la
+    /// carpeta donde se preguntó, capturados por `sendMessage` en
+    /// el mismo turno que el mensaje del usuario (antes del Task):
+    /// cada rama los pasa a su función y las respuestas en vuelo se
+    /// enrutan con `AppState.appendChatReply`, no al activo ahora.
+    func chat(query: String, context: PromptContext?, state: AppState, attachments: [ChatAttachment] = [], research: Bool = false, askedAgent: String?, askedFolder: String?) async {
         if DemoEngine.shared.isActive {
             state.stateOverride = .thinking
             await DemoEngine.shared.streamChatResponse(for: query)
@@ -342,7 +349,7 @@ final class ClaudeService {
         // que `research` solo llega aquí con JESLY. Si no fuera
         // JESLY, se cae a la rama .jesly de abajo (chat normal).
         if research, state.chatProvider == .jesly {
-            await chatResearch(query: query, state: state)
+            await chatResearch(query: query, state: state, askedAgent: askedAgent, askedFolder: askedFolder)
             return
         }
         // Fase 7, sesión 2: JESLY como proveedor del chat nativo.
@@ -352,7 +359,7 @@ final class ClaudeService {
         // proveedor ni por showError (que sacaría al usuario a la
         // vista .note).
         if state.chatProvider == .jesly {
-            await chatJesly(query: query, context: context, state: state, attachments: attachments)
+            await chatJesly(query: query, context: context, state: state, attachments: attachments, askedAgent: askedAgent, askedFolder: askedFolder)
             return
         }
         var query = query
@@ -369,12 +376,12 @@ final class ClaudeService {
         // "Use my subscription": the provider's own terminal tool answers, signed in with
         // the user's account.
         if state.usesSubscription(state.chatProvider) {
-            await chatThroughSubscription(state.chatProvider, query: query, context: context, state: state)
+            await chatThroughSubscription(state.chatProvider, query: query, context: context, state: state, askedAgent: askedAgent, askedFolder: askedFolder)
             return
         }
         #endif
         guard state.chatProvider == .anthropic else {
-            await chatOpenAICompatible(query: query, context: context, state: state)
+            await chatOpenAICompatible(query: query, context: context, state: state, askedAgent: askedAgent, askedFolder: askedFolder)
             return
         }
         guard let key = apiKey, !key.isEmpty else {
@@ -418,7 +425,7 @@ final class ClaudeService {
 
         do {
             let data = try await callAPI(body: body, key: key, beta: "web-search-2025-03-05")
-            await handleChatResult(data, state: state)
+            await handleChatResult(data, state: state, askedAgent: askedAgent, askedFolder: askedFolder)
         } catch {
             conversationMessages.removeLast()
             await showError(error.localizedDescription, state: state)
@@ -452,7 +459,7 @@ final class ClaudeService {
     /// aviso si se recorta); `.file` imagen/video va como adjunto
     /// (mismos límites que el drop); `.window` es un prefijo de
     /// contexto en el mensaje.
-    private func chatJesly(query: String, context: PromptContext?, state: AppState, attachments: [ChatAttachment] = []) async {
+    private func chatJesly(query: String, context: PromptContext?, state: AppState, attachments: [ChatAttachment] = [], askedAgent: String?, askedFolder: String?) async {
         state.stateOverride = .thinking
         defer { state.stateOverride = nil }
         // Fase 7, sesión 10: con un agente propio activo, su
@@ -501,25 +508,24 @@ final class ClaudeService {
                 tools: state.activeCustomAgentId == JeslyCustomAgent.jeslyCodeId
             )
             let badge = response.vision.map { "Vio: \($0.provider) / \($0.model)" }
-            state.chatHistory.append(ChatMessage(
+            // Sesión 13: la respuesta (o el error de abajo) va donde
+            // preguntó — `appendChatReply` guarda en el mismo caso,
+            // así que el `saveActiveAgentHistory` final sobra.
+            state.appendChatReply(ChatMessage(
                 role: .assistant, content: response.text,
                 provider: response.provider, model: response.model,
                 visionBadge: badge
-            ))
+            ), fromAgent: askedAgent, folder: askedFolder)
         } catch {
             // Cualquier fallo (API caída, 401/503 del servidor,
             // respuesta rota): mensaje de asistente con el texto
             // exacto de la isla actual. NUNCA showError aquí: ni
             // en este catch ni en ningún otro camino de chatJesly.
-            state.chatHistory.append(ChatMessage(
+            state.appendChatReply(ChatMessage(
                 role: .assistant,
                 content: "No pude hablar con la API. Revisa que esté arrancada."
-            ))
+            ), fromAgent: askedAgent, folder: askedFolder)
         }
-        // Fase 7, sesión 10: el intercambio (usuario + respuesta o
-        // error) queda guardado en el historial del agente activo,
-        // si lo hay. Sin agente, no hace nada.
-        state.saveActiveAgentHistory()
     }
 
     /// Investigación profunda por el chat nativo (Fase 7, sesión 4).
@@ -533,28 +539,26 @@ final class ClaudeService {
     /// `.note`). No toca `conversationMessages` ni el
     /// `promptContext` (la investigación es una pregunta web; el
     /// contexto de archivo es para el chat).
-    private func chatResearch(query: String, state: AppState) async {
+    private func chatResearch(query: String, state: AppState, askedAgent: String?, askedFolder: String?) async {
         state.stateOverride = .thinking
         state.jeslyResearching = true
         defer { state.stateOverride = nil; state.jeslyResearching = false }
         do {
             let client = JeslyAPIClient()
             let result = try await client.investigate(pregunta: query, provider: state.jeslyChatProvider)
-            state.chatHistory.append(ChatMessage(
+            // Sesión 13: la investigación tarda (varias búsquedas +
+            // descargas) — va donde preguntó, como el chat.
+            state.appendChatReply(ChatMessage(
                 role: .assistant, content: result.respuesta,
                 provider: result.provider, model: result.model,
                 research: result
-            ))
+            ), fromAgent: askedAgent, folder: askedFolder)
         } catch {
-            state.chatHistory.append(ChatMessage(
+            state.appendChatReply(ChatMessage(
                 role: .assistant,
                 content: "No pude investigar. \(error.localizedDescription)"
-            ))
+            ), fromAgent: askedAgent, folder: askedFolder)
         }
-        // Fase 7, sesión 10: la investigación también queda en el
-        // historial del agente activo (la lupa no usa su `trabajo`,
-        // es una pregunta web; solo se guarda el intercambio).
-        state.saveActiveAgentHistory()
     }
 
     /// Descripción del último `promptContext` ya enviado a JESLY.
@@ -662,7 +666,7 @@ final class ClaudeService {
 
     // MARK: - OpenAI-compatible chat (Google Gemini / OpenAI / Ollama / LM Studio)
 
-    func chatOpenAICompatible(query: String, context: PromptContext?, state: AppState) async {
+    func chatOpenAICompatible(query: String, context: PromptContext?, state: AppState, askedAgent: String?, askedFolder: String?) async {
         let provider = state.chatProvider
         guard provider != .anthropic else { return }
 
@@ -768,9 +772,16 @@ final class ClaudeService {
 
         if useStream {
             // Add placeholder (hidden until first token via ChatBubble empty-content guard)
+            // Sesión 13: solo si el contexto no cambió desde el envío
+            // (casi imposible aquí — la única espera antes es la
+            // decoración de Mail —, pero el marcador pertenece al
+            // agente que preguntó; sin él, el stream corre sin ancla
+            // visible y la final se enruta por `appendChatReply`).
             let placeholder = ChatMessage(role: .assistant, content: "")
             let msgId = placeholder.id
-            state.chatHistory.append(placeholder)
+            if askedAgent == state.activeCustomAgentId, askedFolder == state.activeCodeFolderId {
+                state.chatHistory.append(placeholder)
+            }
             state.stateOverride = .thinking
             let modelCopy = state.activeChatModel
             let streamBody: [String: Any] = [
@@ -786,7 +797,13 @@ final class ClaudeService {
                     encodedBody: encodedBody,
                     model: modelCopy,
                     apiKey: cloudKey
-                ) { [state, msgId] visible in
+                ) { [state, msgId, askedAgent, askedFolder] visible in
+                    // Sesión 13: el parcial solo se escribe en el
+                    // visible si el agente/carpeta siguen siendo los
+                    // que preguntaron; si JC cambió, el marcador
+                    // quedó guardado bajo el que preguntó y los
+                    // parciales no se escriben en el chat nuevo.
+                    guard askedAgent == state.activeCustomAgentId, askedFolder == state.activeCodeFolderId else { return }
                     if !visible.isEmpty, state.stateOverride == .thinking {
                         state.stateOverride = nil   // hide typing dots on first visible text
                     }
@@ -795,15 +812,27 @@ final class ClaudeService {
                     }
                 }
                 conversationMessages.append(["role": "assistant", "content": final])
-                if let idx = state.chatHistory.firstIndex(where: { $0.id == msgId }) {
-                    state.chatHistory[idx].content = final
+                // Sesión 13: mismo agente/carpeta → el marcador
+                // visible se completa como hoy (y queda guardado: el
+                // streaming no guardaba nunca); otro → la final
+                // sustituye al marcador guardado, por id, en el
+                // historial de quien preguntó.
+                if askedAgent == state.activeCustomAgentId, askedFolder == state.activeCodeFolderId {
+                    if let idx = state.chatHistory.firstIndex(where: { $0.id == msgId }) {
+                        state.chatHistory[idx].content = final
+                    }
+                    state.saveActiveAgentHistory()
+                } else {
+                    state.appendChatReply(ChatMessage(id: msgId, role: .assistant, content: final), fromAgent: askedAgent, folder: askedFolder)
                 }
                 state.stateOverride = nil
                 state.view = .prompt
                 NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.happy)
             } catch let e as LocalChatError {
                 conversationMessages.removeLast()
-                state.chatHistory.removeAll { $0.id == msgId }
+                // Sesión 13: el marcador se quita de donde preguntó
+                // (visible si sigue, guardado si JC ya cambió).
+                state.removeChatReply(id: msgId, fromAgent: askedAgent, folder: askedFolder)
                 state.stateOverride = nil
                 let msg: String
                 switch e {
@@ -823,7 +852,8 @@ final class ClaudeService {
                 await showError(msg, state: state)
             } catch {
                 conversationMessages.removeLast()
-                state.chatHistory.removeAll { $0.id == msgId }
+                // Sesión 13: como en el catch de arriba.
+                state.removeChatReply(id: msgId, fromAgent: askedAgent, folder: askedFolder)
                 state.stateOverride = nil
                 await showError(error.localizedDescription, state: state)
             }
@@ -846,7 +876,9 @@ final class ClaudeService {
                 }
                 let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
                 conversationMessages.append(["role": "assistant", "content": trimmed])
-                state.chatHistory.append(ChatMessage(role: .assistant, content: trimmed))
+                // Sesión 13: va donde preguntó (antes quedaba solo en
+                // el visible y sin guardar si había un agente activo).
+                state.appendChatReply(ChatMessage(role: .assistant, content: trimmed), fromAgent: askedAgent, folder: askedFolder)
                 state.stateOverride = nil
                 state.view = .prompt
                 NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.happy)
@@ -1032,7 +1064,7 @@ final class ClaudeService {
 
     // MARK: - Chat result handler
 
-    private func handleChatResult(_ data: Data, state: AppState) async {
+    private func handleChatResult(_ data: Data, state: AppState, askedAgent: String?, askedFolder: String?) async {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let content = json["content"] as? [[String: Any]] else {
             await showError("Unexpected API response.", state: state)
@@ -1047,8 +1079,10 @@ final class ClaudeService {
             return
         }
 
-        // Add to display history
-        state.chatHistory.append(ChatMessage(role: .assistant, content: text))
+        // Add to display history — sesión 13: va donde preguntó
+        // (la llamada a la API ya esperó; JC pudo cambiar de
+        // agente mientras tanto).
+        state.appendChatReply(ChatMessage(role: .assistant, content: text), fromAgent: askedAgent, folder: askedFolder)
 
         state.stateOverride = nil
         state.view = .prompt

@@ -209,6 +209,60 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Sesión 13: enruta UN mensaje de una respuesta async al
+    /// historial donde se preguntó, no al activo ahora.
+    /// `fromAgent`/`folder` se capturan al ENVIAR (antes del
+    /// primer await, en el mismo turno que el mensaje del usuario):
+    /// si JC cambia de agente —o de carpeta en Jesly Code—
+    /// mientras la respuesta carga (Ollama local ~17 s, la voz
+    /// 46-50 s), la respuesta no cae en el chat visible del agente
+    /// nuevo ni se guarda bajo él (eso era la fuga: ambos casos
+    /// del reporte, acumulándose).
+    /// - Mismo agente y misma carpeta (o general en ambos) →
+    ///   visible + guardar, como hoy.
+    /// - Otro agente (u otra carpeta) → su historial GUARDADO: la
+    ///   respuesta aparece al reabrir ese agente/carpeta.
+    /// - Preguntó el general y ahora hay un agente → el general
+    ///   guardado aparte (`stashedGeneralHistory`): vuelve al salir
+    ///   del agente, sin perderse.
+    func appendChatReply(_ message: ChatMessage, fromAgent askedAgentId: String?, folder askedFolderId: String?) {
+        if askedAgentId == activeCustomAgentId, askedFolderId == activeCodeFolderId {
+            chatHistory.append(message)
+            saveActiveAgentHistory()
+            return
+        }
+        if let askedAgentId {
+            if askedAgentId == JeslyCustomAgent.jeslyCodeId {
+                JeslyCodeFoldersStore.shared.appendHistory(message, forFolder: askedFolderId)
+            } else {
+                JeslyCustomAgentsStore.shared.appendHistory(message, for: askedAgentId)
+            }
+            return
+        }
+        stashedGeneralHistory.append(message)
+    }
+
+    /// Sesión 13: quita UN mensaje en vuelo del historial donde se
+    /// preguntó (espejo de `appendChatReply`, para el marcador de
+    /// streaming que quedó guardado al cambiar de agente y cuyo
+    /// stream falló después). Mismo agente/carpeta → visible; otro
+    /// → su historial guardado; general → el guardado aparte.
+    func removeChatReply(id: UUID, fromAgent askedAgentId: String?, folder askedFolderId: String?) {
+        if askedAgentId == activeCustomAgentId, askedFolderId == activeCodeFolderId {
+            chatHistory.removeAll { $0.id == id }
+            return
+        }
+        if let askedAgentId {
+            if askedAgentId == JeslyCustomAgent.jeslyCodeId {
+                JeslyCodeFoldersStore.shared.removeHistoryMessage(id, forFolder: askedFolderId)
+            } else {
+                JeslyCustomAgentsStore.shared.removeHistoryMessage(id, for: askedAgentId)
+            }
+            return
+        }
+        stashedGeneralHistory.removeAll { $0.id == id }
+    }
+
     // Fase 8 (Jesly Code): carpeta activa en el chat de código.
     // Persistida: al relanzar, la carpeta sigue activa y su
     // historial se restaura (`JeslyCodeFoldersStore.start()`).

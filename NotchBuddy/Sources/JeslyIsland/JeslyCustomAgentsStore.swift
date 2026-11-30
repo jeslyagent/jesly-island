@@ -116,6 +116,13 @@ final class JeslyCustomAgentsStore: ObservableObject {
     /// (investigación, sesión 4) sí es Codable y se guarda también:
     /// al reabrir el agente, el bloque de fuentes vuelve a verse.
     struct SavedChatMessage: Codable, Equatable {
+        /// Sesión 13: id del `ChatMessage` original. Sin él, el
+        /// marcador de streaming guardado al cambiar de agente no se
+        /// podría sustituir por la respuesta final (llegaría
+        /// duplicada: parcial + final). Opcional con default: los
+        /// historiales guardados antes de esta sesión decodifican
+        /// igual (id nil → id nuevo al reconstruir).
+        var id: String? = nil
         var role: String  // "user" | "assistant"
         var content: String
         var provider: String?
@@ -124,11 +131,25 @@ final class JeslyCustomAgentsStore: ObservableObject {
         var research: JeslyResearchResult?
     }
 
+    /// Un `ChatMessage` en su forma guardada (con id, sesión 13).
+    private func savedMessage(_ message: ChatMessage) -> SavedChatMessage {
+        SavedChatMessage(
+            id: message.id.uuidString,
+            role: message.role == .assistant ? "assistant" : "user",
+            content: message.content,
+            provider: message.provider,
+            model: message.model,
+            visionBadge: message.visionBadge,
+            research: message.research
+        )
+    }
+
     /// Historial guardado de un agente (vacío si no tiene nada).
     func history(for agentId: String) -> [ChatMessage] {
         guard let saved = allHistories()[agentId] else { return [] }
         return saved.map {
             ChatMessage(
+                id: $0.id.flatMap(UUID.init(uuidString:)) ?? UUID(),
                 role: $0.role == "assistant" ? .assistant : .user,
                 content: $0.content,
                 provider: $0.provider,
@@ -147,16 +168,40 @@ final class JeslyCustomAgentsStore: ObservableObject {
     func saveHistory(_ messages: [ChatMessage], for agentId: String) {
         guard agent(id: agentId) != nil else { return }
         var all = allHistories()
-        all[agentId] = Array(messages.suffix(100)).map {
-            SavedChatMessage(
-                role: $0.role == .assistant ? "assistant" : "user",
-                content: $0.content,
-                provider: $0.provider,
-                model: $0.model,
-                visionBadge: $0.visionBadge,
-                research: $0.research
-            )
+        all[agentId] = Array(messages.suffix(100)).map { savedMessage($0) }
+        saveHistories(all)
+    }
+
+    /// Sesión 13: añade UN mensaje al historial guardado del
+    /// agente — la respuesta en vuelo de un intercambio que preguntó
+    /// ese agente pero terminó cuando ya estaba activo otro (ver
+    /// `AppState.appendChatReply`). Si el mensaje ya existe (mismo
+    /// id — el marcador de streaming), lo sustituye en su sitio en
+    /// vez de duplicarlo. Tope de 100 mensajes (los últimos).
+    /// No-op para un id sin agente (borrado).
+    func appendHistory(_ message: ChatMessage, for agentId: String) {
+        guard agent(id: agentId) != nil else { return }
+        var all = allHistories()
+        var saved = all[agentId] ?? []
+        let entry = savedMessage(message)
+        if let idx = saved.firstIndex(where: { $0.id == message.id.uuidString }) {
+            saved[idx] = entry
+        } else {
+            saved.append(entry)
         }
+        all[agentId] = Array(saved.suffix(100))
+        saveHistories(all)
+    }
+
+    /// Sesión 13: quita UN mensaje del historial guardado (el
+    /// marcador de streaming que quedó guardado al cambiar de
+    /// agente y cuyo stream falló después). No-op si no existe.
+    func removeHistoryMessage(_ id: UUID, for agentId: String) {
+        guard agent(id: agentId) != nil else { return }
+        var all = allHistories()
+        guard var saved = all[agentId] else { return }
+        saved.removeAll { $0.id == id.uuidString }
+        all[agentId] = saved
         saveHistories(all)
     }
 

@@ -1902,17 +1902,21 @@ struct PromptView: View {
             talker.startListening()
         case .recording:
             jeslyAnswering = true
+            // Sesión 13: contexto capturado al parar de grabar
+            // (antes del await): la respuesta de voz tarda ~46-50 s
+            // y JC puede cambiar de agente mientras tanto. El
+            // intercambio entero (lo oído + la respuesta) va donde
+            // preguntó, no al activo ahora.
+            let askedAgentId = state.activeCustomAgentId
+            let askedFolderId = state.activeCodeFolderId
             Task {
                 await talker.stopListeningAndAnswer()
                 jeslyAnswering = false
                 // Como en la vista separada: solo si se oyó algo
                 // y hubo respuesta.
                 if !talker.lastHeard.isEmpty, !talker.lastReply.isEmpty {
-                    state.chatHistory.append(ChatMessage(role: .user, content: talker.lastHeard))
-                    state.chatHistory.append(ChatMessage(role: .assistant, content: talker.lastReply))
-                    // Fase 7, sesión 10: el intercambio de voz
-                    // también queda en el historial del agente.
-                    state.saveActiveAgentHistory()
+                    state.appendChatReply(ChatMessage(role: .user, content: talker.lastHeard), fromAgent: askedAgentId, folder: askedFolderId)
+                    state.appendChatReply(ChatMessage(role: .assistant, content: talker.lastReply), fromAgent: askedAgentId, folder: askedFolderId)
                 }
             }
         case .thinking:
@@ -1941,11 +1945,14 @@ struct PromptView: View {
             JeslyDirectTasks.insert(task.id, repo: folder.path)
             JeslyProposalsPoller.shared.refreshNow()
         } catch {
-            state.chatHistory.append(ChatMessage(
+            // Sesión 13: el error es de LA carpeta de la propuesta
+            // (el `folder` del botón), no del activo ahora: si JC
+            // cambió de carpeta mientras se creaba, el aviso queda
+            // en el historial guardado de esa carpeta.
+            state.appendChatReply(ChatMessage(
                 role: .assistant,
                 content: "No pude crear la propuesta: \(error.localizedDescription)"
-            ))
-            state.saveActiveAgentHistory()
+            ), fromAgent: JeslyCustomAgent.jeslyCodeId, folder: folder.id)
         }
     }
 
@@ -1983,8 +1990,14 @@ struct PromptView: View {
         let isResearch = state.chatProvider == .jesly
             && state.jeslyResearchMode && attachments.isEmpty
         state.stateOverride = .thinking
+        // Sesión 13: el contexto donde se pregunta, capturado en
+        // el mismo turno que el mensaje del usuario (antes del
+        // Task): si JC cambia de agente mientras la respuesta
+        // carga, la respuesta va a donde preguntó.
+        let askedAgentId = state.activeCustomAgentId
+        let askedFolderId = state.activeCodeFolderId
         Task {
-            await ClaudeService.shared.chat(query: query, context: state.promptContext, state: state, attachments: attachments, research: isResearch)
+            await ClaudeService.shared.chat(query: query, context: state.promptContext, state: state, attachments: attachments, research: isResearch, askedAgent: askedAgentId, askedFolder: askedFolderId)
             await MainActor.run { focused = true }
         }
     }

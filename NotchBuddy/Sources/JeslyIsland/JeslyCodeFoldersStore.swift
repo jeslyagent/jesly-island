@@ -137,6 +137,11 @@ final class JeslyCodeFoldersStore: ObservableObject {
     /// `JeslyCustomAgentsStore.SavedChatMessage` (sesión 10), sin
     /// compartir el tipo: cada store es dueño de su clave.
     struct SavedCodeMessage: Codable, Equatable {
+        /// Sesión 13: id del `ChatMessage` original (mismo motivo
+        /// que en `SavedChatMessage`: sustituir el marcador de
+        /// streaming por la respuesta final, sin duplicar). Opcional
+        /// con default: los historiales viejos decodifican igual.
+        var id: String? = nil
         var role: String  // "user" | "assistant"
         var content: String
         var provider: String?
@@ -145,11 +150,25 @@ final class JeslyCodeFoldersStore: ObservableObject {
         var research: JeslyResearchResult?
     }
 
+    /// Un `ChatMessage` en su forma guardada (con id, sesión 13).
+    private func savedMessage(_ message: ChatMessage) -> SavedCodeMessage {
+        SavedCodeMessage(
+            id: message.id.uuidString,
+            role: message.role == .assistant ? "assistant" : "user",
+            content: message.content,
+            provider: message.provider,
+            model: message.model,
+            visionBadge: message.visionBadge,
+            research: message.research
+        )
+    }
+
     /// Historial guardado de una carpeta (vacío si no tiene nada).
     func history(forFolder folderId: String?) -> [ChatMessage] {
         guard let folderId, let saved = allHistories()[folderId] else { return [] }
         return saved.map {
             ChatMessage(
+                id: $0.id.flatMap(UUID.init(uuidString:)) ?? UUID(),
                 role: $0.role == "assistant" ? .assistant : .user,
                 content: $0.content,
                 provider: $0.provider,
@@ -166,16 +185,39 @@ final class JeslyCodeFoldersStore: ObservableObject {
     func saveHistory(_ messages: [ChatMessage], forFolder folderId: String?) {
         guard let folderId, folder(id: folderId) != nil else { return }
         var all = allHistories()
-        all[folderId] = Array(messages.suffix(100)).map {
-            SavedCodeMessage(
-                role: $0.role == .assistant ? "assistant" : "user",
-                content: $0.content,
-                provider: $0.provider,
-                model: $0.model,
-                visionBadge: $0.visionBadge,
-                research: $0.research
-            )
+        all[folderId] = Array(messages.suffix(100)).map { savedMessage($0) }
+        saveHistories(all)
+    }
+
+    /// Sesión 13: añade UN mensaje al historial guardado de la
+    /// carpeta — la respuesta en vuelo que preguntó esa carpeta pero
+    /// terminó con otra activa (ver `AppState.appendChatReply`). Si
+    /// el mensaje ya existe (mismo id — el marcador de streaming),
+    /// lo sustituye en su sitio en vez de duplicarlo. Tope de 100.
+    /// No-op para un id sin carpeta (borrada o nil).
+    func appendHistory(_ message: ChatMessage, forFolder folderId: String?) {
+        guard let folderId, folder(id: folderId) != nil else { return }
+        var all = allHistories()
+        var saved = all[folderId] ?? []
+        let entry = savedMessage(message)
+        if let idx = saved.firstIndex(where: { $0.id == message.id.uuidString }) {
+            saved[idx] = entry
+        } else {
+            saved.append(entry)
         }
+        all[folderId] = Array(saved.suffix(100))
+        saveHistories(all)
+    }
+
+    /// Sesión 13: quita UN mensaje del historial guardado (el
+    /// marcador de streaming que quedó guardado al cambiar de
+    /// carpeta y cuyo stream falló después). No-op si no existe.
+    func removeHistoryMessage(_ id: UUID, forFolder folderId: String?) {
+        guard let folderId else { return }
+        var all = allHistories()
+        guard var saved = all[folderId] else { return }
+        saved.removeAll { $0.id == id.uuidString }
+        all[folderId] = saved
         saveHistories(all)
     }
 
