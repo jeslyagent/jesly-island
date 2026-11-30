@@ -67,11 +67,21 @@ final class JeslyCustomAgentsStore: ObservableObject {
             AppState.shared.setActiveCustomAgent(nil)
             return
         }
+        // Fase 8: Jesly Code restaura el historial de SU carpeta
+        // activa, no el del agente (que es compartido y no se usa).
+        if id == JeslyCustomAgent.jeslyCodeId {
+            AppState.shared.chatHistory = JeslyCodeFoldersStore.shared.history(forFolder: AppState.shared.activeCodeFolderId)
+            return
+        }
         AppState.shared.chatHistory = history(for: id)
     }
 
     func agent(id: String) -> JeslyCustomAgent? {
-        agents.first { $0.id == id }
+        // Fase 8: Jesly Code es un agente integrado, no vive en la
+        // lista persistida: se resuelve aquí para que `activeCustomAgent`,
+        // el chip, la voz y la restauración lo vean como un agente más.
+        if id == JeslyCustomAgent.jeslyCodeId { return JeslyCustomAgent.jeslyCode }
+        return agents.first { $0.id == id }
     }
 
     func add(_ agent: JeslyCustomAgent) {

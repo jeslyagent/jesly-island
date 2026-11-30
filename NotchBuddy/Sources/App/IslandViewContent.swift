@@ -328,6 +328,18 @@ struct OverviewView: View {
             // la pill de chat (sesión 5); la tarjeta de permiso/sesión se
             // sigue abriendo sola por `JeslyProposalStore.syncIsland`.
             switchChatProvider(.jesly)
+        case "jesly_code":
+            // Jesly Code (Fase 8): abre el chat de código con la
+            // carpeta activa (la primera enlazada si aún no hay
+            // ninguna activa). El historial es POR CARPETA
+            // (`setActiveCustomAgent` lo carga desde el store de
+            // carpetas); sin carpetas enlazadas, el modelo explica
+            // cómo enlazar una en Ajustes → JESLY.
+            if AppState.shared.activeCodeFolder == nil {
+                AppState.shared.activeCodeFolderId = JeslyCodeFoldersStore.shared.folders.first?.id
+            }
+            AppState.shared.setActiveCustomAgent(JeslyCustomAgent.jeslyCodeId)
+            switchChatProvider(.jesly)
         default:
             // Non-integration real tasks
             if task.source == .n8n {
@@ -1416,7 +1428,11 @@ struct PromptView: View {
     // para que el chip "Agente: <nombre>" siga los toggles de
     // Ajustes (Mostrar/Funciona) sin esperar otro redibujo.
     @ObservedObject private var customAgents = JeslyCustomAgentsStore.shared
+    // Fase 8: se observa el store de carpetas enlazadas para que
+    // el chip de la carpeta activa siga los cambios de Ajustes.
+    @ObservedObject private var codeFolders = JeslyCodeFoldersStore.shared
     @State private var jeslyAnswering = false
+    @State private var creatingJeslyCodeProposal = false
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -1532,6 +1548,36 @@ struct PromptView: View {
                         .background(Color.white.opacity(0.06))
                         .clipShape(Capsule())
                     }
+                    // Fase 8 (Jesly Code): chip de la carpeta activa
+                    // — tocarlo cambia de carpeta entre las
+                    // enlazadas (cada una con su propio historial
+                    // y su propio repo). Solo con Jesly Code activo
+                    // y al menos una carpeta enlazada; sin carpetas,
+                    // el modelo explica cómo enlazar una.
+                    if state.chatProvider == .jesly,
+                       state.activeCustomAgentId == JeslyCustomAgent.jeslyCodeId,
+                       let folder = state.activeCodeFolder {
+                        Menu {
+                            ForEach(codeFolders.folders) { f in
+                                Button(f.name) { state.setActiveCodeFolder(f.id) }
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "folder.fill")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(Color(hex: "#7B8089"))
+                                Text(folder.name)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundColor(Color(hex: "#7B8089"))
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.white.opacity(0.06))
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Carpeta activa de Jesly Code: toca para cambiar")
+                    }
                     // Fase 7, sesión 5: indicador del demonio "Oye
                     // JESLY", solo con proveedor JESLY — mismo chip
                     // que en la vista separada (punto hueso cuando
@@ -1609,6 +1655,31 @@ struct PromptView: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(Color(hex: "#8E939C"))
                         .padding(.horizontal, 10)
+                }
+
+                // Fase 8 (Jesly Code): crear la propuesta desde el
+                // último mensaje de JESLY. Solo con Jesly Code activo
+                // y carpeta enlazada: el texto del último mensaje
+                // del asistente es la propuesta (y la instrucción
+                // del execute-direct); el repo es la carpeta activa.
+                // La tarjeta de permiso se abre sola al aparecer la
+                // tarea en el sondeo.
+                if state.chatProvider == .jesly,
+                   state.activeCustomAgentId == JeslyCustomAgent.jeslyCodeId,
+                   let folder = state.activeCodeFolder,
+                   let lastAssistant = state.chatHistory.last(where: { $0.role == .assistant }),
+                   !lastAssistant.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button {
+                        Task { await createJeslyCodeProposal(folder: folder, proposal: lastAssistant.content) }
+                    } label: {
+                        Label("Crear propuesta", systemImage: "doc.badge.plus")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(Color(hex: "#E8E0D0"))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(creatingJeslyCodeProposal)
+                    .padding(.horizontal, 10)
+                    .help("Crea la propuesta en espera con el último mensaje de Jesly Code")
                 }
 
                 HStack(spacing: 8) {
@@ -1757,8 +1828,14 @@ struct PromptView: View {
             // de cero TAMBIÉN para ese agente — se borra su historial
             // guardado, no solo el visible (si no, al reabrirlo
             // volvería lo borrado). Sin agente, nada que borrar.
+            // Fase 8: con Jesly Code, Cmd+K borra el historial de
+            // la CARPETA activa (no el del agente).
             if let agentId = state.activeCustomAgentId {
-                JeslyCustomAgentsStore.shared.clearHistory(for: agentId)
+                if agentId == JeslyCustomAgent.jeslyCodeId {
+                    JeslyCodeFoldersStore.shared.clearHistory(forFolder: state.activeCodeFolderId)
+                } else {
+                    JeslyCustomAgentsStore.shared.clearHistory(for: agentId)
+                }
             }
             state.chatHistory = []
             ClaudeService.shared.clearConversation()
@@ -1819,7 +1896,9 @@ struct PromptView: View {
         case .idle, .error:
             // Fase 7, sesión 10: el `trabajo` del agente activo va
             // como system del ciclo de voz, igual que en el chat.
-            JeslyVoiceStore.shared.prepareTalker(provider: state.jeslyChatProvider, system: state.activeCustomAgent?.trabajo)
+            // Fase 8: con Jesly Code, el system es el prompt fijo
+            // de código con SU carpeta activa.
+            JeslyVoiceStore.shared.prepareTalker(provider: state.jeslyChatProvider, system: state.activeAgentSystemPrompt)
             talker.startListening()
         case .recording:
             jeslyAnswering = true
@@ -1840,6 +1919,33 @@ struct PromptView: View {
             break
         case .speaking:
             talker.interrupt()
+        }
+    }
+
+    /// Crea la propuesta de Jesly Code desde el último mensaje del
+    /// asistente (Fase 8). Título = primera línea del texto (tope
+    /// 80 caracteres, con prefijo); propuesta = texto completo
+    /// (tope 20 000, el máximo del servidor). Al crearla, el id
+    /// entra en el set directo con SU carpeta: el execute irá a
+    /// esa carpeta aunque JC cambie de carpeta después. Sin
+    /// carpeta no se llama (el botón no se muestra).
+    private func createJeslyCodeProposal(folder: JeslyCodeFolder, proposal: String) async {
+        creatingJeslyCodeProposal = true
+        defer { creatingJeslyCodeProposal = false }
+        let text = String(proposal.prefix(20_000))
+        let firstLine = text.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
+        let titleCore = firstLine.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = "Jesly Code: " + (titleCore.isEmpty ? "cambio en \(folder.name)" : String(titleCore.prefix(80)))
+        do {
+            let task = try await JeslyAPIClient().createTask(title: title, proposal: text)
+            JeslyDirectTasks.insert(task.id, repo: folder.path)
+            JeslyProposalsPoller.shared.refreshNow()
+        } catch {
+            state.chatHistory.append(ChatMessage(
+                role: .assistant,
+                content: "No pude crear la propuesta: \(error.localizedDescription)"
+            ))
+            state.saveActiveAgentHistory()
         }
     }
 
@@ -2350,6 +2456,11 @@ struct IntegrationCardView: View {
             // caso era la pill de chat (Fase 4, sesión 2).
             return String(localized: "Ready · no setup needed")
         }
+        if task.id == "jesly_code" {
+            // Jesly Code (Fase 8): como la pill JESLY, no pide clave
+            // ni hooks — la API local acepta sin Bearer.
+            return String(localized: "Ready · no setup needed")
+        }
         if JeslyCustomAgent.isCustomPillId(task.id) {
             // Fase 7, sesión 10: la pill propia no pide clave ni
             // hooks — está lista si funciona, pausada si no.
@@ -2539,6 +2650,20 @@ struct IntegrationCardView: View {
                                 AppState.shared.setActiveCustomAgent(agentId)
                                 switchChatProvider(.jesly)
                             }
+                        }
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Color(hex: task.color).opacity(0.85))
+                        .buttonStyle(.plain)
+                    } else if task.id == "jesly_code" {
+                        // Jesly Code (Fase 8): abre el chat de código
+                        // con la carpeta activa (mismo camino que
+                        // `openAgentTarget`).
+                        Button(String(format: String(localized: "Chat with %@"), "Jesly Code")) {
+                            if AppState.shared.activeCodeFolder == nil {
+                                AppState.shared.activeCodeFolderId = JeslyCodeFoldersStore.shared.folders.first?.id
+                            }
+                            AppState.shared.setActiveCustomAgent(JeslyCustomAgent.jeslyCodeId)
+                            switchChatProvider(.jesly)
                         }
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(Color(hex: task.color).opacity(0.85))

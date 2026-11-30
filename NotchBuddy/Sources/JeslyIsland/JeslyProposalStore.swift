@@ -176,9 +176,25 @@ final class JeslyProposalStore: ObservableObject {
             // la exige (400 sin `task`); si falta, `lastError` lo
             // muestra. Las demás acciones siguen con cuerpo vacío.
             let instruction = action == .execute ? task.proposal : nil
-            _ = try await client.proposalAction(action, taskId: task.id, instruction: instruction)
+            // Fase 8: tarea directa de Jesly Code → execute-direct /
+            // revert-direct en el principal de SU carpeta (guardada
+            // al crear la propuesta); si no hay repo guardado, la
+            // carpeta activa. Cualquier otra acción o tarea va por
+            // la ruta en rama de siempre.
+            if JeslyDirectTasks.contains(task.id) && (action == .execute || action == .revert) {
+                let repo = JeslyDirectTasks.repo(for: task.id)
+                    ?? AppState.shared.activeCodeFolder?.path
+                _ = try await client.proposalActionDirect(action, taskId: task.id, instruction: instruction, repo: repo)
+            } else {
+                _ = try await client.proposalAction(action, taskId: task.id, instruction: instruction)
+            }
             lastError = nil
             decidedIds.insert(task.id)
+            // Fase 8: tras revertir o descartar, la tarea directa
+            // ya no vuelve a ejecutarse: fuera del set (y su repo).
+            if action == .revert || action == .discard {
+                JeslyDirectTasks.remove(task.id)
+            }
             JeslyProposalsPoller.shared.refreshNow()
         } catch {
             lastError = error.localizedDescription
@@ -267,5 +283,46 @@ final class JeslyProposalStore: ObservableObject {
         // Las aprobadas en vuelo ya no están esperando: que no se
         // vuelvan a intentar en el próximo sondeo.
         autoApprovingIds = autoApprovingIds.intersection(pending.map(\.id))
+    }
+}
+
+/// Tareas directas de Jesly Code (Fase 8): ids de propuestas
+/// creadas desde el chat de código, que se ejecutan y revierten
+/// en el principal (execute-direct / revert-direct) en vez de en
+/// rama. El `repo` (ruta absoluta de la carpeta) se guarda por
+/// tarea: si JC cambia de carpeta entre crear y ejecutar, el run
+/// sigue yendo a la carpeta de la propuesta, sin mezclar.
+/// Claves `com.jesly.island.directTaskIds` (ids) y
+/// `com.jesly.island.directTaskRepos` (id → ruta).
+enum JeslyDirectTasks {
+    private static let idsKey = "com.jesly.island.directTaskIds"
+    private static let reposKey = "com.jesly.island.directTaskRepos"
+
+    static func contains(_ id: String) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: idsKey) ?? []).contains(id)
+    }
+
+    static func insert(_ id: String, repo: String?) {
+        var ids = UserDefaults.standard.stringArray(forKey: idsKey) ?? []
+        if !ids.contains(id) { ids.append(id) }
+        UserDefaults.standard.set(ids, forKey: idsKey)
+        if let repo, !repo.isEmpty {
+            var repos = UserDefaults.standard.dictionary(forKey: reposKey) as? [String: String] ?? [:]
+            repos[id] = repo
+            UserDefaults.standard.set(repos, forKey: reposKey)
+        }
+    }
+
+    static func repo(for id: String) -> String? {
+        (UserDefaults.standard.dictionary(forKey: reposKey) as? [String: String])?[id]
+    }
+
+    static func remove(_ id: String) {
+        var ids = UserDefaults.standard.stringArray(forKey: idsKey) ?? []
+        ids.removeAll { $0 == id }
+        UserDefaults.standard.set(ids, forKey: idsKey)
+        var repos = UserDefaults.standard.dictionary(forKey: reposKey) as? [String: String] ?? [:]
+        repos.removeValue(forKey: id)
+        UserDefaults.standard.set(repos, forKey: reposKey)
     }
 }

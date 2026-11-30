@@ -86,4 +86,38 @@ public struct JeslyCustomAgent: Codable, Identifiable, Equatable {
     /// Clave UserDefaults del agente activo en el chat nativo
     /// (id del agente, sin el prefijo `custom_`).
     public static let activeAgentKey = "com.jesly.island.activeCustomAgent"
+
+    // MARK: - Jesly Code (Fase 8, agente integrado)
+
+    /// Id del agente integrado Jesly Code (NO es un agente propio:
+    /// no se crea ni se borra en Ajustes → Mis agentes). Su pill es
+    /// `jesly_code` (estática en `PillCatalog`); el id del agente
+    /// NO lleva el prefijo `custom_`.
+    public static let jeslyCodeId = "jesly-code"
+    /// Id de la pill de Jesly Code en el catálogo.
+    public static let jeslyCodePillId = "jesly_code"
+
+    /// El agente integrado Jesly Code: siempre funciona, siempre se
+    /// muestra (su pill es estática) y su `trabajo` base es fijo —
+    /// la carpeta activa se añade en `jeslyCodeSystemPrompt`.
+    /// `createdAt` fijo: nunca se ordena con los propios.
+    public static let jeslyCode = JeslyCustomAgent(
+        id: jeslyCodeId,
+        name: "Jesly Code",
+        color: "#E8E0D0",
+        trabajo: "Eres Jesly Code, el agente de código de JC. Trabajas SOLO en la carpeta enlazada que te indico: lees su código, propones el cambio y NUNCA escribes sin que JC lo apruebe en la tarjeta de permiso. Los cambios aprobados van directo al principal de esa carpeta y quedan sin commitear para que JC los revise con git diff. Nunca toques otra carpeta ni mezcles temas de otras carpetas.",
+        mostrar: true,
+        funciona: true,
+        createdAt: Date(timeIntervalSince1970: 0)
+    )
+
+    /// System prompt de Jesly Code para la carpeta activa. Sin
+    /// carpeta enlazada, el modelo explica cómo enlazar una en
+    /// Ajustes → JESLY → Carpetas enlazadas y no propone cambios.
+    public static func jeslyCodeSystemPrompt(folderName: String?, folderPath: String?) -> String {
+        guard let folderName, let folderPath, !folderName.isEmpty, !folderPath.isEmpty else {
+            return jeslyCode.trabajo + " No hay ninguna carpeta enlazada todavía. Explícale a JC cómo enlazar una: Ajustes → JESLY → Carpetas enlazadas → Examinar, elige la carpeta y toca Añadir. No propongas cambios hasta que haya una carpeta enlazada."
+        }
+        return jeslyCode.trabajo + " Carpeta activa: \(folderName) (\(folderPath)). Todo lo que leas y propongas es de esa carpeta."
+    }
 }

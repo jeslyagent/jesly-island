@@ -10,6 +10,8 @@ struct SettingsView: View {
     @ObservedObject private var jeslyWorkflowsStore = JeslyWorkflowsStore.shared
     // JESLY (Fase 7, sesión 10): agentes propios.
     @ObservedObject private var jeslyCustomAgentsStore = JeslyCustomAgentsStore.shared
+    // JESLY (Fase 8): carpetas enlazadas de Jesly Code.
+    @ObservedObject private var jeslyCodeFoldersStore = JeslyCodeFoldersStore.shared
     @State private var apiKey: String = KeychainStore.shared.get("anthropic-api-key") ?? ""
     // JESLY (Fase 3): la clave se lee del llavero al abrir Ajustes; el
     // SecureField la oculta y solo se guarda con el botón Guardar.
@@ -820,6 +822,14 @@ struct SettingsView: View {
             JeslyCustomAgentsView(store: jeslyCustomAgentsStore)
         }
             .settingsAnchor("jesly.customAgents")
+        /// Carpetas enlazadas de Jesly Code (Fase 8): cada carpeta
+        /// es un repo aparte con su propio historial de chat. El
+        /// servidor solo acepta carpetas dentro de
+        /// JESLY_ALLOWED_DIRS: una fuera de la lista da 400 en el
+        /// execute-direct y la isla muestra ese error tal cual.
+        GroupBox("Carpetas enlazadas") {
+            JeslyCodeFoldersView(store: jeslyCodeFoldersStore)
+        }
     }
 
     // MARK: - Agents section

@@ -490,7 +490,15 @@ final class ClaudeService {
                 message: message,
                 provider: state.jeslyChatProvider,
                 attachments: allAttachments,
-                system: agent?.trabajo
+                // Fase 8: con Jesly Code, el system es el prompt fijo
+                // de código con SU carpeta activa (no el `trabajo`
+                // del agente propio). Sin agente, nil: chat general.
+                system: state.activeAgentSystemPrompt,
+                // Fase 8: con Jesly Code, el chat lleva herramientas
+                // de LECTURA (`chatWithTools`): el modelo lee la
+                // carpeta para proponer; escribir sigue vetado sin
+                // tarea aprobada.
+                tools: state.activeCustomAgentId == JeslyCustomAgent.jeslyCodeId
             )
             let badge = response.vision.map { "Vio: \($0.provider) / \($0.model)" }
             state.chatHistory.append(ChatMessage(

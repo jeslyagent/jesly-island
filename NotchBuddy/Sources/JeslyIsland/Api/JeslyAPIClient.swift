@@ -239,7 +239,8 @@ public struct JeslyAPIClient: Sendable {
         message: String,
         provider: String? = nil,
         attachments: [ChatAttachment] = [],
-        system: String? = nil
+        system: String? = nil,
+        tools: Bool = false
     ) async throws -> ChatResponse {
         var body: [String: Any]
         if let system, !system.isEmpty {
@@ -251,6 +252,12 @@ public struct JeslyAPIClient: Sendable {
             body = ["message": message]
         }
         if let provider { body["provider"] = provider }
+        // Fase 8 (Jesly Code): con `tools`, el chat corre
+        // `chatWithTools` en el servidor (herramientas de LECTURA:
+        // el modelo lee la carpeta para proponer; escribir sigue
+        // vetado sin tarea aprobada). Sin herramientas, el camino
+        // de siempre no cambia.
+        if tools { body["tools"] = true }
         if !attachments.isEmpty {
             body["attachments"] = attachments.map { attachment in
                 ["kind": attachment.kind, "mediaType": attachment.mediaType, "data": attachment.data]
@@ -260,6 +267,52 @@ public struct JeslyAPIClient: Sendable {
             request(path: "/v1/chat", method: "POST", jsonBody: body),
             as: ChatResponse.self
         )
+    }
+
+    // MARK: - Crear tareas y modo directo (Fase 8, Jesly Code)
+
+    /// Crea una propuesta en espera (`POST /v1/tasks`, 201). El
+    /// servidor NO dispara ningún run al crearla: la tarea nace en
+    /// `esperando_aprobacion` y la ejecuta JC desde la tarjeta
+    /// (Aprobar → Ejecutar). Campos exactos que exige la ruta:
+    /// `title` no vacío, `kind: "propuesta"`, `agent_id` conocido
+    /// (`mac`) y `proposal` con el fix como texto (sin `patch`:
+    /// una propuesta con parche se aplica, no se ejecuta). La
+    /// instrucción del execute es el mismo texto de `proposal`.
+    public func createTask(title: String, proposal: String) async throws -> JeslyTask {
+        let response: TaskResponse = try await send(
+            request(path: "/v1/tasks", method: "POST", jsonBody: [
+                "title": title,
+                "kind": "propuesta",
+                "agent_id": "mac",
+                "proposal": proposal,
+            ]),
+            as: TaskResponse.self
+        )
+        return response.task
+    }
+
+    /// Acción directa sobre una propuesta (Fase 8, Jesly Code):
+    /// `.execute` → `POST /v1/tasks/:id/execute-direct` con
+    /// `{"task": <instrucción>, "repo": <ruta absoluta>}` y
+    /// timeout largo (600 s, como el execute en rama); `.revert` →
+    /// `POST /v1/tasks/:id/revert-direct` sin cuerpo (el repo lo
+    /// lee el servidor de `result`). Solo se llama con ids del set
+    /// directo (`JeslyDirectTasks`): el servidor responde 409 si
+    /// la tarea no es directa.
+    public func proposalActionDirect(_ action: ProposalAction, taskId: String, instruction: String? = nil, repo: String? = nil) async throws -> JeslyTask {
+        let endpoint = "\(action.endpoint)-direct"
+        var body: [String: Any] = [:]
+        if action == .execute, let instruction, !instruction.isEmpty {
+            body["task"] = instruction
+            if let repo, !repo.isEmpty { body["repo"] = repo }
+        }
+        var urlRequest = request(path: "/v1/tasks/\(taskId)/\(endpoint)", method: "POST", jsonBody: body)
+        if action == .execute {
+            urlRequest.timeoutInterval = 600
+        }
+        let response: TaskResponse = try await send(urlRequest, as: TaskResponse.self)
+        return response.task
     }
 
     // MARK: - Verificación y publicación (Fase 4, sesión 1)

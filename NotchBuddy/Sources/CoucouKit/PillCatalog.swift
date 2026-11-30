@@ -95,6 +95,16 @@ enum PillCatalog {
         // pill abre el chat con proveedor JESLY (`openAgentTarget`).
         .init(id: "jesly_propuestas", name: "JESLY", color: "#E8E0D0",
               category: .agent,     subtitle: String(localized: "Agent"),        source: .agent),
+        // ── Jesly Code (Fase 8) ──────────────────────────────────────────
+        // Manos de JESLY en la Mac, como Claude Code: lee la carpeta
+        // enlazada, propone el cambio y, cuando JC lo aprueba, lo
+        // escribe DIRECTO en el principal (sin rama, sin commitear).
+        // La pill abre el chat de código con la carpeta activa
+        // (`openAgentTarget`); el historial es POR CARPETA
+        // (`JeslyCodeFoldersStore`), no por agente. No activa por
+        // defecto (JC la activa; el máximo de 4 activas intacto).
+        .init(id: "jesly_code", name: "Jesly Code", color: "#E8E0D0",
+              category: .agent,     subtitle: String(localized: "Agent"),        source: .agent),
         // ── Services ─────────────────────────────────────────────────────────
         .init(id: "integration_vercel",  name: "Vercel",      color: "#7C5CFF",
               category: .service,   subtitle: String(localized: "Integration"),  source: .n8n),

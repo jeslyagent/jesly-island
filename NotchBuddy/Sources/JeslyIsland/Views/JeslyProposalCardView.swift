@@ -122,6 +122,15 @@ struct JeslyProposalView: View {
 
     private func subText(for task: JeslyTask) -> String? {
         var parts: [String] = []
+        // Fase 8: tarea directa de Jesly Code — sin rama, directo
+        // en el principal de su carpeta, sin commitear.
+        if JeslyDirectTasks.contains(task.id) {
+            if let repo = JeslyDirectTasks.repo(for: task.id) {
+                parts.append("Directo · \(URL(fileURLWithPath: repo).lastPathComponent) · sin commitear")
+            } else {
+                parts.append("Directo · sin commitear")
+            }
+        }
         if let branch = task.branch, !branch.isEmpty { parts.append("Rama: \(branch)") }
         if task.hasPatch { parts.append("Diff listo") }
         if parts.isEmpty { return nil }
@@ -139,7 +148,7 @@ struct JeslyProposalView: View {
         defer { working = false }
         await store.act(action, on: task)
         if store.lastError == nil {
-            feedback = feedbackFor(action)
+            feedback = feedbackFor(action, direct: JeslyDirectTasks.contains(task.id))
             feedbackIsError = false
         } else {
             feedback = store.lastError
@@ -163,13 +172,13 @@ struct JeslyProposalView: View {
         feedbackForId = shownId
     }
 
-    private func feedbackFor(_ action: ProposalAction) -> String {
+    private func feedbackFor(_ action: ProposalAction, direct: Bool = false) -> String {
         switch action {
         case .approve: return "Aprobada. Queda lista para aplicarse."
         case .reject: return "Rechazada."
         case .discard: return "Descartada, sin dejar rastro."
         case .apply: return "Aplicada en la rama de prueba."
-        case .execute: return "Ejecutando en la rama de prueba."
+        case .execute: return direct ? "Ejecutando directo en el principal (sin commitear)." : "Ejecutando en la rama de prueba."
         case .revert: return "Cambios revertidos."
         }
     }

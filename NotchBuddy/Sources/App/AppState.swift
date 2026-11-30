@@ -167,7 +167,13 @@ final class AppState: ObservableObject {
     func setActiveCustomAgent(_ id: String?) {
         guard id != activeCustomAgentId else { return }
         if let current = activeCustomAgentId {
-            JeslyCustomAgentsStore.shared.saveHistory(chatHistory, for: current)
+            // Fase 8: con Jesly Code, el historial vive POR CARPETA
+            // (no por agente): se guarda bajo la carpeta activa.
+            if current == JeslyCustomAgent.jeslyCodeId {
+                JeslyCodeFoldersStore.shared.saveHistory(chatHistory, forFolder: activeCodeFolderId)
+            } else {
+                JeslyCustomAgentsStore.shared.saveHistory(chatHistory, for: current)
+            }
         }
         if id != nil, activeCustomAgentId == nil {
             stashedGeneralHistory = chatHistory
@@ -175,7 +181,13 @@ final class AppState: ObservableObject {
         activeCustomAgentId = id
         if let id {
             chatProvider = .jesly
-            chatHistory = JeslyCustomAgentsStore.shared.history(for: id)
+            // Fase 8: Jesly Code carga el historial de SU carpeta
+            // activa, no uno compartido del agente.
+            if id == JeslyCustomAgent.jeslyCodeId {
+                chatHistory = JeslyCodeFoldersStore.shared.history(forFolder: activeCodeFolderId)
+            } else {
+                chatHistory = JeslyCustomAgentsStore.shared.history(for: id)
+            }
         } else {
             chatHistory = stashedGeneralHistory
             stashedGeneralHistory = []
@@ -186,9 +198,55 @@ final class AppState: ObservableObject {
     /// Se llama al terminar cada intercambio (chat, investigación,
     /// voz): así el historial del agente queda al día sin esperar
     /// a cambiar de agente.
+    /// Fase 8: con Jesly Code, el historial vive POR CARPETA
+    /// (no por agente): se guarda bajo la carpeta activa.
     func saveActiveAgentHistory() {
         guard let id = activeCustomAgentId else { return }
-        JeslyCustomAgentsStore.shared.saveHistory(chatHistory, for: id)
+        if id == JeslyCustomAgent.jeslyCodeId {
+            JeslyCodeFoldersStore.shared.saveHistory(chatHistory, forFolder: activeCodeFolderId)
+        } else {
+            JeslyCustomAgentsStore.shared.saveHistory(chatHistory, for: id)
+        }
+    }
+
+    // Fase 8 (Jesly Code): carpeta activa en el chat de código.
+    // Persistida: al relanzar, la carpeta sigue activa y su
+    // historial se restaura (`JeslyCodeFoldersStore.start()`).
+    @Published var activeCodeFolderId: String? {
+        didSet { UserDefaults.standard.set(activeCodeFolderId, forKey: JeslyCodeFolder.activeFolderKey) }
+    }
+
+    /// La carpeta activa de Jesly Code, si existe (borrada = nil).
+    var activeCodeFolder: JeslyCodeFolder? {
+        JeslyCodeFoldersStore.shared.folder(id: activeCodeFolderId)
+    }
+
+    /// System prompt del agente activo en el chat nativo: con
+    /// Jesly Code, el prompt fijo de código con SU carpeta activa
+    /// (nombre + ruta); con un agente propio, su `trabajo`; sin
+    /// agente, nil (chat general).
+    var activeAgentSystemPrompt: String? {
+        if activeCustomAgentId == JeslyCustomAgent.jeslyCodeId {
+            return JeslyCustomAgent.jeslyCodeSystemPrompt(
+                folderName: activeCodeFolder?.name,
+                folderPath: activeCodeFolder?.path
+            )
+        }
+        return activeCustomAgent?.trabajo
+    }
+
+    /// Cambia la carpeta activa de Jesly Code: guarda el historial
+    /// de la saliente y carga el de la entrante (sin mezclar temas
+    /// ni contextos). Sin Jesly Code activo no hace nada; con nil
+    /// se queda en modo código sin carpeta (el modelo explica cómo
+    /// enlazar una). El historial general queda guardado aparte
+    /// (lo maneja `setActiveCustomAgent`).
+    func setActiveCodeFolder(_ folderId: String?) {
+        guard activeCustomAgentId == JeslyCustomAgent.jeslyCodeId else { return }
+        guard folderId != activeCodeFolderId else { return }
+        JeslyCodeFoldersStore.shared.saveHistory(chatHistory, forFolder: activeCodeFolderId)
+        activeCodeFolderId = folderId
+        chatHistory = JeslyCodeFoldersStore.shared.history(forFolder: folderId)
     }
     @Published var googleChatModel: String = ChatProvider.google.defaultModel {
         didSet { UserDefaults.standard.set(googleChatModel, forKey: "googleChatModel") }
@@ -659,6 +717,10 @@ final class AppState: ObservableObject {
         // relanzamientos; su historial se restaura en
         // `JeslyCustomAgentsStore.start()`.
         if let v = ud.string(forKey: JeslyCustomAgent.activeAgentKey) { activeCustomAgentId = v }
+        // Fase 8: la carpeta activa de Jesly Code persiste entre
+        // relanzamientos; su historial se restaura en
+        // `JeslyCodeFoldersStore.start()`.
+        if let v = ud.string(forKey: JeslyCodeFolder.activeFolderKey) { activeCodeFolderId = v }
         if let v = ud.string(forKey: "googleChatModel"), !v.isEmpty { googleChatModel = v }
         if let v = ud.string(forKey: "openAIChatModel"), !v.isEmpty { openAIChatModel = v }
         if let v = ud.string(forKey: "ollamaChatModel"), !v.isEmpty { ollamaChatModel = v }
