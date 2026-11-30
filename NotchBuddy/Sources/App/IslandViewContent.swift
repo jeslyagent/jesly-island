@@ -321,11 +321,12 @@ struct OverviewView: View {
             #if !APPSTORE
             TerminalTarget.activate(sessionBundleId: nil)
             #endif
-        case "jesly_chat":
-            // JESLY (Fase 7, sesión 5): la pill abre el chat nativo
-            // con proveedor JESLY — `switchChatProvider` pone el
-            // proveedor y abre `.prompt`, como las demás pills de
-            // chat. La vista separada se retiró en la sesión 6.
+        case "jesly_propuestas":
+            // JESLY (Fase 7, sesión 11): UNA sola pill JESLY — esta
+            // abre el chat nativo con proveedor JESLY (`switchChatProvider`
+            // pone el proveedor y abre `.prompt`). Antes este caso era
+            // la pill de chat (sesión 5); la tarjeta de permiso/sesión se
+            // sigue abriendo sola por `JeslyProposalStore.syncIsland`.
             switchChatProvider(.jesly)
         default:
             // Non-integration real tasks
@@ -2341,11 +2342,12 @@ struct IntegrationCardView: View {
         let isHooks = task.pill == "integration_claude" || task.pill == "agent_gemini"
                    || task.pill == "agent_cursor"       || task.pill == "agent_codex"
         let isAI    = ChatProvider(pillID: task.id) != nil
-        if task.id == "jesly_chat" {
-            // JESLY (Fase 4, sesión 2): el chat no pide clave — la
-            // API local acepta sin Bearer. Sin esta guarda la tarjeta
+        if task.id == "jesly_propuestas" {
+            // JESLY (Fase 7, sesión 11): la pill única no pide clave —
+            // la API local acepta sin Bearer. Sin esta guarda la tarjeta
             // diría "Key not configured" (`isConfigured` es false
-            // por defecto y `ChatProvider(pillID:)` es nil).
+            // por defecto y `ChatProvider(pillID:)` es nil). Antes este
+            // caso era la pill de chat (Fase 4, sesión 2).
             return String(localized: "Ready · no setup needed")
         }
         if JeslyCustomAgent.isCustomPillId(task.id) {
@@ -2541,12 +2543,13 @@ struct IntegrationCardView: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(Color(hex: task.color).opacity(0.85))
                         .buttonStyle(.plain)
-                    } else if task.id == "jesly_chat" {
-                        // JESLY (Fase 7, sesión 5): la pill abre el
-                        // chat nativo con proveedor JESLY. Sin
+                    } else if task.id == "jesly_propuestas" {
+                        // JESLY (Fase 7, sesión 11): la pill única abre
+                        // el chat nativo con proveedor JESLY. Sin
                         // puerta de `isConfigured`: la API local
                         // acepta sin clave, como la pill no pide
-                        // ninguna.
+                        // ninguna. Antes este caso era la pill de chat
+                        // (Fase 7, sesión 5).
                         Button(String(format: String(localized: "Chat with %@"), "JESLY")) {
                             switchChatProvider(.jesly)
                         }

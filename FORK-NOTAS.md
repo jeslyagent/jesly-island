@@ -2229,7 +2229,7 @@ Verificación en local: grep `Coucou.app` = 0 en los 4 archivos tocados (salvo e
 
 Verificación en vivo (plan en README-FASE2.md §8): pull + build; el `.app` debe ser `Jesly Agent.app`; los diálogos de permisos deben decir "Jesly Agent"; las reglas "Siempre" y la clave guardada deben seguir ahí (bundle id intacto).
 
-## Fase 7, sesión 10 — Pills propias: agentes para trabajos específicos, con historial (2026-11-29, sin pushear, sin compilar)
+## Fase 7, sesión 10 — Pills propias: agentes para trabajos específicos, con historial (2026-11-29, pusheado `a463f6ef`; verificado parcial en vivo)
 
 Decisión de JC (2026-11-29): las 9 pills del catálogo se quedan todas y se crea en Ajustes (no en la isla) la función de pills propias: cada una es un AGENTE para un trabajo específico y GUARDA todo lo que se haga con él.
 
@@ -2246,3 +2246,24 @@ Archivos (3 nuevos + 9 tocados): nuevos `CoucouKit/JeslyCustomAgent.swift`, `Jes
 Verificación en local: balance 0 Swift-aware en los 12 archivos; grep: 1 definición de cada tipo nuevo; `"messages"` solo en la rama con system; `system:` solo desde `chatJesly` y el talker; 0 `showError` nuevos. Los hits en `JeslyChatView.swift:427` y `JeslyChatStore.swift:137` son los archivos locales viejos, borrados del remoto en la sesión 6 (fuera del build). Sin compilar: no se afirma que compila.
 
 Verificación en vivo (plan en README-FASE2.md §40): crear "Prueba Ventas" (trabajo: responder empezando por "VENTAS:"), activarla en Active pills, abrirla desde la isla, comprobar el chip y la respuesta con "VENTAS:", cambiar al general y volver (historial guardado), apagarla (tarjeta "Pausado" + aviso al enviar), borrarla (pill e historial desaparecen); regresión del chat JESLY sin agente.
+
+**Resultado parcial en vivo 2026-11-29 (JC, 23:19–23:25 AST):** JC creó el agente «Revisor Infinite Smells» con las instrucciones de revisar la tienda (https://infinite-smells-gmss.vercel.app) y le pidió que la revisara — **funcionó: le entregó un informe de estado con lo roto y lo que funciona**. JC paró ahí el trabajo de JESLY («no vamos a seguir con jesly»). Pendientes sin verificar: historial al reabrir el agente, toggle Pausado, borrado del agente y la regresión del chat general. Esta nota queda solo en local hasta la próxima sesión (no se pushea ahora).
+
+## Fase 7, sesión 11 — UNA sola pill JESLY (2026-11-30, sin pushear, sin compilar)
+
+Decisión de JC (2026-11-30): hoy hay tres pills JESLY — JESLY (propuestas), JESLY Chat y JESLY Voz — y las tres tienen que ser LO MISMO: una sola pill JESLY.
+
+Diseño v1 (solo fork, sin servidor):
+- La pill única es `jesly_propuestas` (id intacto: Ajustes guardados, poller y tarjeta no se tocan). `jesly_chat` y `jesly_voz` salen de `PillCatalog.all`: el catálogo pasa de 9 pills a 7 + las propias de la sesión 10. Máximo de 4 activas intacto (JESLY ocupa 1 sitio en vez de 3).
+- Tocar la pill JESLY abre el chat nativo con proveedor JESLY: el `case "jesly_chat"` de `openAgentTarget` (flecha ↗) y el botón "Chat with JESLY" de la tarjeta pasan a `jesly_propuestas`. El chat ya es el sitio único (micrófono, lupa, drop, chip "Oye JESLY").
+- Las propuestas NO se pierden: la tarjeta de permiso/sesión se sigue abriendo sola (`JeslyProposalStore.syncIsland`, sin tocar). La voz NO se pierde: `JeslyVoiceStore` y el micrófono del chat intactos; solo se quita `jesly_voz` como puerta.
+- `SettingsView.pillRow`: fuera el bloque `if def.category == .ai` entero — ya no hay pills `.ai` (la única puerta de JESLY es `.agent` y no pide clave).
+- `statusLabel`: la guarda `task.id == "jesly_chat"` ("Ready · no setup needed") pasa a `jesly_propuestas`.
+
+Verificado por lectura: los ids viejos guardados se podan solos (`AppState.loadIntegrationTasks` filtra `activeIntegrations` contra el catálogo). El poller no cambia (id intacto). **Contador: la pill JESLY NO tiene badge hoy** — nadie llama a `setPillBadge` para `jesly_propuestas` (solo GitHub y los hooks); el conteo vive solo en la cabecera de la tarjeta ("1/N", `totalCount` → `JeslyProposalCardView:55-56`), sin tocar. **Detalle conocido (preexistente):** el punto de estado de la tarjeta es rojo (`isConfigured` devuelve false por defecto) aunque la etiqueta diga "Ready · no setup needed" — la misma contradicción que tenía `jesly_chat`; queda anotado para después.
+
+Archivos (3 tocados): `CoucouKit/PillCatalog.swift` (quitan `jesly_voz` y `jesly_chat`), `App/IslandViewContent.swift` (3 retargeteos: `openAgentTarget`, `statusLabel`, botón "Chat with JESLY"), `App/SettingsView.swift` (fuera el bloque `.ai`). NO tocado: `jesly_propuestas` como id, propuestas/tarjeta, hooks, workflows, servidor, pills propias (`custom_*`), bundle id, entitlements, `project.yml`, `JeslyVoiceStore`/`VoiceTalker`.
+
+Verificación en local: balance 0 Swift-aware en los 3 archivos; grep: 0 hits de `jesly_chat` / `jesly_voz` en Swift (restos solo en comentarios históricos de docs, fuera del build); 1 definición de la pill JESLY. Sin compilar: no se afirma que compila.
+
+Verificación en vivo (plan en README-FASE2.md §41): Ajustes → Active pills con UNA sola JESLY (las viejas desaparecen y liberan 2 sitios); tocar la pill abre el chat con JESLY + micrófono y chip "Oye JESLY"; propuesta de prueba → la tarjeta se abre sola; "Oye JESLY" responde; regresión: pill propia abre su agente, chat sin agente igual, GitHub/Vercel intactos.

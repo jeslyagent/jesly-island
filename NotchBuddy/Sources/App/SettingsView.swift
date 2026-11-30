@@ -2368,23 +2368,11 @@ struct SettingsView: View {
             if def.id == "agent_gemini"        && !HookServer.geminiHooksInstalled()      { return String(localized: "Hooks not installed") }
             if def.id == "agent_codex"         && !HookServer.codexHooksInstalled()      { return String(localized: "Hooks not installed") }
             #endif
-            if def.category == .ai {
-                // JESLY Chat no pide clave: la API local acepta sin
-                // Bearer (la del llavero solo se manda si existe).
-                // Sin esta guarda, el `else` pediría la clave de
-                // OpenAI para `jesly_chat` (`pillID:` es nil).
-                if def.id == "jesly_chat" {
-                    // Sin hint: nada que configurar.
-                } else if let provider = ChatProvider(pillID: def.id), provider.isLocal {
-                    let url = provider == .ollama ? state.ollamaServerURL : state.lmstudioServerURL
-                    if url.isEmpty { return String(localized: "Not connected") }
-                } else {
-                    // Fase 5, sesión 3: ya no hay pills de chat directo; solo queda
-                    // JESLY Chat (capturada arriba) y esta rama es inalcanzable.
-                    let keyId = "openai-api-key"
-                    if KeychainStore.shared.get(keyId) == nil { return String(localized: "Key not configured") }
-                }
-            }
+            // Fase 7, sesión 11: ya no hay pills `.ai` en el catálogo
+            // (la única puerta de JESLY es `jesly_propuestas`, categoría
+            // `.agent`, y no pide clave), así que no hay hint de clave
+            // que calcular aquí. El bloque anterior vivía para
+            // la pill de chat, retirada en esta sesión.
             return nil
         }()
         HStack(spacing: 8) {
