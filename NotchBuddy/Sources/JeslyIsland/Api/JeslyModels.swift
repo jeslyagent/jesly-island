@@ -245,7 +245,7 @@ public struct WakeStatus: Codable, Equatable, Sendable {
     public var listening: Bool
     public var state: String?
     public var engine: String?
-    public var uptimeSeconds: Int?
+    public var uptimeSeconds: Double?
     public var wakeCount: Int?
     public var error: String?
 

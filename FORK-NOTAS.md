@@ -2350,3 +2350,7 @@ Pedido JC (con captura): quitar el texto «Escucha en pausa» del chip «Oye JES
 Verificación en local: balance 0 Swift-aware; grep: 0 `displayText` en `IslandViewContent.swift`; `Menu` con `setActiveCustomAgent` en las opciones y X intacta; hex nuevos. Sin compilar: no se afirma que compila.
 
 Verificación en vivo (plan en README-FASE2.md §47): «Oye JESLY» → punto verde, en pausa → rojo, sin texto; chip del agente → menú → elegir otro → su chat; X → general; regresión: proveedor, carpeta, propuestas, sesiones 13/14/15.
+
+## Sesión 17: el punto de «Oye JESLY» nunca se ponía verde (2026-11-30, sin compilar)
+
+Reporte JC: el demonio responde por voz pero el punto del chip se queda rojo (sesión 16 lo hizo visible). Causa: `WakeStatus.uptimeSeconds` era `Int?` y el demonio/API devuelven segundos con decimales (`282.7`); el `JSONDecoder` estándar rechaza un decimal en un `Int`, así que cada sondeo (cada 5 s) caía en el `catch` que deja `wakeStatus = .down`. Arreglo: `uptimeSeconds: Double?` en `JeslyModels.swift`. Verificación en local: balance 0; único otro uso es el `.down` (nil). Verificación en vivo (plan en README-FASE2.md §48): demonio arriba → verde en ≤5 s; decir «Oye JESLY» → sigue verde; parar el demonio → rojo.

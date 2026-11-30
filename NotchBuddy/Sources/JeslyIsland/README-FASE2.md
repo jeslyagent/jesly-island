@@ -3334,3 +3334,11 @@ curl -s -X POST http://127.0.0.1:3000/v1/tasks \
 **Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en `IslandViewContent.swift`; grep: 0 `displayText` en `IslandViewContent.swift` (sigue en `JeslyModels.swift:258`); el chip del agente es un `Menu` con `setActiveCustomAgent` en las opciones (propios + Jesly Code) y la X intacta; hex nuevos `#34C759` / `#FF3B30`. No se afirma que compila: solo la Mac lo confirma.
 
 **Verificación en vivo (JC, tras pull + build).** 1. Decir «Oye JESLY» → el punto se pone verde; en pausa → rojo; sin texto de estado en el chip. 2. Tocar el chip del agente → menú con los agentes (propios + Jesly Code) → elegir otro → sale su chat con su historial. 3. La X → vuelve al chat general. 4. Regresión: proveedor, carpeta, propuestas, sesiones 13/14/15 (en vuelo, salida del agente, general persiste).
+
+## §48 — Sesión 17: el punto de «Oye JESLY» nunca se ponía verde (2026-11-30)
+
+Reporte JC: el demonio responde por voz pero el punto del chip se queda rojo. Causa: `WakeStatus.uptimeSeconds` era `Int?` y el demonio/API devuelven segundos con decimales (`282.7`); el `JSONDecoder` estándar rechaza un decimal en un `Int` y cada sondeo (cada 5 s) caía en el `catch` que deja `wakeStatus = .down` — el punto nunca podía ponerse verde, desde antes de la sesión 16 (el texto «Escucha en pausa» tampoco reflejaba el estado real; la verificación del 29-nov era del ciclo de voz, no del punto). Arreglo: `uptimeSeconds: Double?` en `JeslyModels.swift` (una palabra; nada más usa ese campo). Sin tocar: sondeo, chip, demonio, API.
+
+**Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en `JeslyModels.swift`; grep: único uso de `uptimeSeconds` fuera de la definición es el `.down` (nil, sigue válido); el JSON de la API (`listening`, `state`, `engine`, `uptimeSeconds` decimal, `wakeCount` entero, `error`) casa con los tipos de `WakeStatus`. No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).** 1. Con el demonio arriba, el punto se pone verde en ≤5 s sin decir nada. 2. Decir «Oye JESLY» → responde y el punto sigue verde. 3. Parar el demonio (`bash scripts/parar-wake-word.sh`) → el punto vuelve a rojo en ≤5 s. 4. Regresión: sesión 16 (menú de agentes, sin texto de estado).
