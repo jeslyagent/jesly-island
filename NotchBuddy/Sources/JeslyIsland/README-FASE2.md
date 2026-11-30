@@ -3286,3 +3286,17 @@ curl -s -X POST http://127.0.0.1:3000/v1/tasks \
 **Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en los 5 archivos (controles: 2 archivos no tocados también en 0); grep: 1 definición de cada helper (`appendChatReply`, `removeChatReply`, `appendHistory` x2, `removeHistoryMessage` x2); 0 llamadas internas a `chatJesly`/`chatResearch`/`chatThroughSubscription`/`chatOpenAICompatible`/`handleChatResult` sin los parámetros nuevos; único caller de `chat(` es `sendMessage` (con captura); los `chatHistory.append` que quedan en `ClaudeService` son el aviso síncrono de agente apagado y el marcador de streaming (con guarda); en `IslandViewContent` quedan el mensaje del usuario y el aviso síncrono de micrófono apagado. No se afirma que compila: solo la Mac lo confirma.
 
 **Verificación en vivo (JC, tras pull + build).** 1. En el agente A, mandar un mensaje y cambiar al B ANTES de que responda → la respuesta de A NO aparece en B; al volver a A, está ahí. 2. Repetir al revés (B → A). 3. Lo mismo con voz si es simple: hablarle a A, cambiar a B mientras piensa → el intercambio de voz aparece en A al volver, no en B. 4. Con Jesly Code: preguntar en una carpeta, cambiar a otra antes de la respuesta → la respuesta queda en la primera. 5. Regresión: chat normal sin cambiar (texto, investigación, voz) idéntico a hoy; el general sin agente sigue igual; las propuestas se abren solas.
+
+## §45 — Sesión 14: la pill JESLY sale del agente (2026-11-30)
+
+**Reporte de JC (2026-11-30):** dijo «hola» en el chat del agente Revisor Infinite Smells, entró al chat de JESLY y le apareció la misma conversación. No se separaban.
+
+**Causa:** la pill JESLY (`openAgentTarget`, caso `jesly_propuestas`) y el botón «Chat with JESLY» de la tarjeta solo llamaban `switchChatProvider(.jesly)`: cambiaban el proveedor y abrían el chat, pero NO salían del agente activo. El chat que se veía seguía siendo el del agente (mismo `chatHistory`, mismo chip «Agente: ...»). La única salida era la X del chip, que JC no tenía por qué ver. Distinto de la sesión 13 (respuesta en vuelo): aquí no había nada en vuelo, el general nunca se abría.
+
+**Arreglo (2 líneas):** en los dos sitios, `AppState.shared.setActiveCustomAgent(nil)` ANTES de `switchChatProvider(.jesly)`. Eso guarda el historial del agente (o de la carpeta, con Jesly Code) y restaura el general guardado aparte. La pill JESLY es el chat general: entrar a un agente sigue siendo por su pill, salir es por la pill JESLY o por la X. Sin tocar: `setActiveCustomAgent`, el resto de pills, el catálogo, la sesión 13.
+
+**Archivos (1 tocado + docs):** `App/IslandViewContent.swift` (caso `jesly_propuestas` en `openAgentTarget` + botón «Chat with JESLY»).
+
+**Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en el archivo; grep: 3 sitios `setActiveCustomAgent(nil)` (pill JESLY, botón «Chat with JESLY», X del chip preexistente); los caminos de agente (`custom_*`, `jesly_code`) siguen con su `setActiveCustomAgent(id)`. No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).** 1. En el agente, mandar «hola» → tocar la pill JESLY → el chat general NO muestra el «hola» (muestra el historial general). 2. Volver al agente → el «hola» sigue ahí. 3. Lo mismo con el botón «Chat with JESLY» de la tarjeta. 4. Regresión: entrar y salir varias veces no mezcla nada; la sesión 13 (respuesta en vuelo) sigue igual.

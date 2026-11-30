@@ -2314,3 +2314,11 @@ Archivos (5 tocados): `App/AppState.swift` (`appendChatReply`, `removeChatReply`
 Verificación en local: balance 0 Swift-aware en los 5 archivos (controles: 2 no tocados también en 0); grep: 1 definición de cada helper; 0 llamadas internas sin los parámetros nuevos; único caller de `chat(` es `sendMessage` con captura; los `chatHistory.append` que quedan son síncronos (mensaje del usuario, avisos de apagado) y el marcador con guarda. Sin compilar: no se afirma que compila.
 
 Verificación en vivo (plan en README-FASE2.md §44): mensaje en A, cambio a B antes de la respuesta → la respuesta de A no aparece en B y sí al volver a A; repetir al revés; lo mismo con voz si es simple; con Jesly Code, entre carpetas; regresión: chat normal (texto, investigación, voz) idéntico, general sin agente igual, propuestas se abren solas.
+
+## Sesión 14 — la pill JESLY sale del agente (2026-11-30, sin compilar)
+
+Reporte JC: dijo «hola» en el chat del agente Revisor Infinite Smells, entró al chat de JESLY y apareció la misma conversación. Causa: la pill JESLY y el botón «Chat with JESLY» solo cambiaban el proveedor (`switchChatProvider`), sin salir del agente activo — el general nunca se abría. Arreglo (2 líneas en `App/IslandViewContent.swift`): `setActiveCustomAgent(nil)` antes de `switchChatProvider(.jesly)` en los dos sitios (pill en `openAgentTarget` y botón de la tarjeta). Eso guarda el historial del agente/carpeta y restaura el general.
+
+Verificación en local: balance 0 Swift-aware; grep: 3 sitios `setActiveCustomAgent(nil)` (pill JESLY, botón, X del chip); los caminos de agente siguen con su id. Sin compilar: no se afirma que compila.
+
+Verificación en vivo (plan en README-FASE2.md §45): «hola» en el agente → pill JESLY → el general no lo muestra; volver al agente → sigue ahí; lo mismo con el botón; regresión: entrar/salir varias veces sin mezclar, sesión 13 igual.

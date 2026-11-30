@@ -327,6 +327,12 @@ struct OverviewView: View {
             // pone el proveedor y abre `.prompt`). Antes este caso era
             // la pill de chat (sesión 5); la tarjeta de permiso/sesión se
             // sigue abriendo sola por `JeslyProposalStore.syncIsland`.
+            // Sesión 14: la pill JESLY es el chat GENERAL — si hay un
+            // agente (o carpeta) activo se sale de él primero
+            // (`setActiveCustomAgent(nil)` guarda su historial y
+            // restaura el general); sin esto el general mostraba el
+            // historial del agente y no se separaban.
+            AppState.shared.setActiveCustomAgent(nil)
             switchChatProvider(.jesly)
         case "jesly_code":
             // Jesly Code (Fase 8): abre el chat de código con la
@@ -2688,7 +2694,10 @@ struct IntegrationCardView: View {
                         // acepta sin clave, como la pill no pide
                         // ninguna. Antes este caso era la pill de chat
                         // (Fase 7, sesión 5).
+                        // Sesión 14: el botón es el chat GENERAL — se
+                        // sale del agente activo primero, como la pill.
                         Button(String(format: String(localized: "Chat with %@"), "JESLY")) {
+                            AppState.shared.setActiveCustomAgent(nil)
                             switchChatProvider(.jesly)
                         }
                         .font(.system(size: 11, weight: .medium))
