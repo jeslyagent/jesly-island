@@ -1370,10 +1370,7 @@ Verificación en vivo de la sesión 3 en la Mac de JC (pull +
 `xcodegen` + build); conectar cuentas desde la isla si JC lo pide
 (OAuth Google / token GitHub); conflicto de hooks (solo una app
 dueña de `~/.claude/settings.json`; no instalar los hooks de
-Coucou hasta entonces). Pendientes sueltos: quitar el paso
-"Wardrobe tests" de `.github/workflows/build.yml` en el remoto
-(la App de GitHub no puede, 403); responder las 3 decisiones de
-`PRODUCT_NAME`/bundle id (firmado, CloudKit, nombre del `.app`);
+Coucou hasta entonces). Pendientes sueltos: [HECHO 2026-11-29: paso "Wardrobe tests" quitado del remoto por JC a mano en la web — verificado: 0 menciones, 247 líneas]; responder las 3 decisiones de `PRODUCT_NAME`/bundle id (firmado, CloudKit, nombre del `.app`);
 los instaladores de hooks de los agentes quitados siguen en el
 código como funciones sin uso desde Ajustes (limpieza posterior);
 `AgyPermissionRules` queda sin uso tras borrar `agyApprovalGate`.
@@ -1809,6 +1806,8 @@ La isla actual (`jeslyagent/Jesly-agent-ai`,
 `3e2a59db`) tiene el mismo modelo portado verbatim y por tanto el
 mismo bug. Anotado en `FORK-NOTAS.md`; la corrección en ese repo
 es trabajo aparte.
+
+**CORREGIDO y VERIFICADO en vivo 2026-11-29** (directo en la Mac de JC, `~/Downloads/Jesly-agent-ai`, sin push): `decodePlan` tolerante en `extension JeslyTask` (en extensión porque el init dentro del struct tumbó 8 tests de `PillCatalogTests`); propuesta `057d3f41` → EN VIVO con badge 1 y tarjeta de permiso, descartada por JC. Hallazgo extra: la isla actual nunca llegaba a la API (`ENABLE_APP_SANDBOX: YES` con entitlements vacío → `Operation not permitted`); se añadió `com.apple.security.network.client`. El multipart de la isla actual está correcto.
 
 ### 21.4 Para retomar la verificación en vivo
 
@@ -3132,3 +3131,28 @@ curl -s -X POST http://127.0.0.1:3000/v1/tasks \
 3. Cuando termina, la tarjeta muestra la tarea `aplicada` con el diff. Comprobar en terminal: `git branch --list 'jesly-test/*'` muestra `jesly-test/<corto>`; el worktree `~/.cache/jesly/worktrees/<corto>` tiene `docs/verificacion-ejecutar-2026-11-29.md`; el commit es de `JESLY (agent)`; el checkout principal NO tiene el archivo (main intacto).
 4. Tocar **Revertir**: rama y worktree desaparecen (`git branch --list 'jesly-test/*'` vacío).
 5. Si algo falla: un 400 ya no puede ser el cuerpo vacío (ese bug está muerto); el error que salga en la tarjeta (`lastError`) es del servidor y se diagnostica con él.
+
+**Resultado 2026-11-29: VERIFICADO.** Propuesta `c57ddabb` (sin parche) → Permitir → Ejecutar: tarea `aplicada`, rama `jesly-test/c57ddabb`, commit `fa6114c0` de JESLY (agent), archivo `docs/verificacion-ejecutar-2026-11-29.md` con «Ejecutar funciona.» (18 bytes, sin salto final — por eso el `cat` no salía en su propia línea) en el worktree, main intacto en `3e2a59d`; Revertir borró rama + worktree (lista vacía). Incidencias: el primer toque dio 400 porque corría el build viejo (misma trampa que la sesión 9: comprobar la instancia que corre antes de diagnosticar); la petición de Ejecutar tarda minutos y la isla deja de esperar a los 60 s (timeout por defecto de URLSession) aunque el servidor termina y el poller muestra la tarea aplicada — defecto cosmético pendiente: sesión dedicada con timeout largo para Ejecutar.
+
+## §39 — Timeout largo para Ejecutar (2026-11-29)
+
+**Problema (verificado en vivo 2026-11-29, propuesta `c57ddabb`):** la petición Ejecutar usa el timeout por defecto de URLSession (60 s sin recibir datos) y el run del agente en el servidor tarda minutos. La petición expiraba a los 60 s y la tarjeta mostraba "La API de JESLY no responde" (`ClientError.serverUnreachable`: `send()` convierte CUALQUIER error de URLSession en ese error), aunque el servidor seguía trabajando y terminaba bien — la tarea pasaba a `aplicada` y el poller la mostraba. Solo cosmético, pero confunde: parece que la API se cayó cuando no es así.
+
+**Cambio (1 archivo, 1 función, nada más):** `JeslyAPIClient.proposalAction` construye la petición como `var urlRequest` y, solo cuando la acción es `.execute`, fija `urlRequest.timeoutInterval = 600`. Las demás acciones (approve/reject/discard/apply/revert/verify/publish) quedan con el timeout por defecto de 60 s. No se toca el store (`JeslyProposalStore`), la tarjeta, el poller, ni `send()`. El multipart de `transcribe` NO se tocó (fix `e495700` intacto, verificado por lectura directa: `Content-Type: audio/wav\r\n\r\n` seguido directo de `audioData`).
+
+**Por qué 600 s (10 minutos):** el run de `c57ddabb` tardó minutos (la isla expiró a los 60 s mientras el servidor terminó). 10 minutos cubre un run normal con margen. Si un run lo superara, volvería el mismo error cosmético (y el poller seguiría mostrando el resultado). Alternativa a futuro, no hecha aquí: disparar y sondear en vez de esperar la respuesta.
+
+**Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en `JeslyAPIClient.swift` (llaves 75/75, paréntesis 155/155, corchetes 47/47); grep: UNICO `timeoutInterval` en todo el árbol `JeslyIsland` (línea 219, dentro de `proposalAction`); `send()` sin tocar; multipart intacto por lectura. No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).** Crear una propuesta de prueba SIN parche por curl (igual que en §38, otro archivo de prueba):
+```bash
+set -a; source .env; set +a
+curl -s -X POST http://127.0.0.1:3000/v1/tasks \
+  -H "Authorization: Bearer $JESLY_API_KEY" -H "Content-Type: application/json" \
+  -d '{"title":"Prueba timeout Ejecutar","kind":"propuesta","agent_id":"mac","proposal":"Crea el archivo docs/verificacion-timeout-ejecutar-2026-11-29.md con una línea que diga que el timeout largo funciona."}'
+```
+1. En la isla, la tarjeta de permiso muestra la propuesta → tocar **Permitir** (pasa a `planificada`; la tarjeta de sesión muestra **Ejecutar / Descartar**).
+2. Tocar **Ejecutar** y vigilar la tarjeta pasado el minuto: **NO** debe salir el error "La API de JESLY no responde" a los 60 s; el spinner/estado de ejecución sigue mientras el agente corre.
+3. Cuando termina, la tarjeta muestra la tarea `aplicada` con el diff. Comprobar en terminal: `git branch --list 'jesly-test/*'` muestra `jesly-test/<corto>`; el worktree `~/.cache/jesly/worktrees/<corto>` tiene `docs/verificacion-timeout-ejecutar-2026-11-29.md`; el commit es de `JESLY (agent)`; el checkout principal NO tiene el archivo (main intacto).
+4. Tocar **Revertir**: rama y worktree desaparecen (`git branch --list 'jesly-test/*'` vacío).
+5. Si sale el error a los 60 s: el build que corre no tiene el fix — comprobar el HEAD con `git log --oneline -1` (misma trampa que las sesiones 9 y 38: la instancia vieja) antes de diagnosticar el código.

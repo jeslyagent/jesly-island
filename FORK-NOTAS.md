@@ -1134,8 +1134,7 @@ demonio y el stack).
 
 Aplicar la decisión de JC (§2); probar la guarda en vivo (fork con
 Coucou corriendo → aviso en Ajustes → Agents, sin robo de socket;
-instalar → alerta → hacerse dueña). Pendientes sueltos: quitar el
-paso "Wardrobe tests" de `.github/workflows/build.yml` (403); las 3
+instalar → alerta → hacerse dueña). Pendientes sueltos: [HECHO 2026-11-29: paso "Wardrobe tests" quitado del remoto por JC a mano en la web]; las 3
 decisiones de `PRODUCT_NAME`/bundle id; instaladores de hooks de
 agentes quitados como código muerto (limpieza posterior).
 
@@ -1189,8 +1188,8 @@ Verificación en vivo de 14 pasos (README-FASE2.md §19.3) con la API
 arrancada, que corre JC en su Mac; probar la guarda en vivo (fork
 con Coucou corriendo → aviso, sin robo de socket ni reescritura del
 script; instalar → alerta "Los hooks ya tienen dueña"). Pendientes
-sueltos: quitar el paso "Wardrobe tests" de `.github/workflows/build.yml`
-(403); las 3 decisiones de `PRODUCT_NAME`/bundle id.
+sueltos: [HECHO 2026-11-29: paso "Wardrobe tests" quitado del remoto por JC a mano en la web];
+las 3 decisiones de `PRODUCT_NAME`/bundle id.
 
 ## FASE 6 — CORRECCIÓN: `plan` es lista en el servidor, texto en el modelo (2026-11-27, sin pushear, sin compilar)
 
@@ -1261,6 +1260,8 @@ La isla actual (`jeslyagent/Jesly-agent-ai`,
 mismo bug: su `plan: String?` también romperá al decodificar las
 tareas reales. Anotado aquí; la corrección en ese repo es trabajo
 aparte.
+
+**CORREGIDO 2026-11-29 en la Mac de JC (directo en `~/Downloads/Jesly-agent-ai`, sin push):** `decodePlan` tolerante en `extension JeslyTask` (pasos unidos con ", "). Primer intento con el `init(from:)` dentro del struct tumbó 8 tests de `PillCatalogTests` ("Extra arguments", el init por miembros desaparece) — BUILD SUCCEEDED tras moverlo a extensión. **VERIFICADO en vivo:** propuesta `057d3f41` ("Prueba plan isla actual", `plan:[]`) → la isla actual mostró EN VIVO con badge 1 y la tarjeta de permiso; JC la descartó. **Hallazgo extra:** la isla actual NUNCA llegaba a la API — `ENABLE_APP_SANDBOX: YES` con entitlements vacío → `Operation not permitted` en cada llamada; se añadió `com.apple.security.network.client` a `JeslyIsland.entitlements`. El multipart de `transcribe` en la isla actual está CORRECTO (el bug del fork nació en el port, no venía de la isla). Cambios locales sin commitear en `~/Downloads/Jesly-agent-ai` (JeslyModels.swift + entitlements); si se commitean o no es decisión de JC. Nota: el fork tiene el mismo patrón (init dentro del struct) pero sus tests no construyen JeslyTask, así que compila; si un test futuro lo construye, mover a extensión.
 
 ### 5. Verificación sin compilar (hecha)
 
@@ -2197,3 +2198,15 @@ Fix (2 archivos): `JeslyAPIClient.proposalAction` gana `instruction: String? = n
 Verificación en local: balance 0 con escáner Swift-aware en los 2 archivos; greps: único llamador variable de `proposalAction` es `act`; `["task": ...]` solo en `proposalAction`; el store pasa `task.proposal` solo para `.execute`. Sin compilar: no se afirma que compila.
 
 Verificación en vivo (plan en README-FASE2.md §38): crear propuesta de prueba sin parche por curl, Permitir en la isla, Ejecutar (tarda minutos), comprobar rama `jesly-test/<corto>` + worktree con el archivo nuevo + commit de JESLY (agent) + main intacto, y Revertir borra rama + worktree.
+
+VERIFICADO en vivo 2026-11-29 (commit `3c117121`): propuesta `c57ddabb` → aplicada, rama `jesly-test/c57ddabb`, commit `fa6114c0` de JESLY (agent), archivo con «Ejecutar funciona.» (18 bytes, sin salto final) en el worktree, main intacto en `3e2a59d`; Revertir borró rama + worktree (lista vacía). Incidencias: primer toque 400 por correr el build viejo (misma trampa que la sesión 9); la petición de Ejecutar tarda minutos y la isla deja de esperar a los 60 s (timeout de URLSession) aunque el servidor termina — defecto cosmético pendiente: timeout largo para Ejecutar.
+
+## Timeout de Ejecutar — 600 s solo para `.execute` (2026-11-29)
+
+Problema verificado en vivo con `c57ddabb`: la petición Ejecutar expiraba a los 60 s (timeout por defecto de URLSession) mientras el run del agente tarda minutos; la tarjeta mostraba "La API de JESLY no responde" (`send()` convierte cualquier error de URLSession en `serverUnreachable`) aunque el servidor terminaba bien y el poller mostraba la tarea aplicada. Solo cosmético, pero confunde.
+
+Fix (1 archivo, 1 función): `JeslyAPIClient.proposalAction` construye la petición como `var urlRequest` y solo con `.execute` fija `urlRequest.timeoutInterval = 600`. Las demás acciones quedan en 60 s. Store, tarjeta, poller y `send()` sin tocar. El multipart de `transcribe` NO se tocó (fix `e495700` intacto, verificado por lectura).
+
+Verificación en local: balance 0 con escáner Swift-aware (`JeslyAPIClient.swift`); grep: único `timeoutInterval` en todo el árbol `JeslyIsland`; `send()` sin tocar. Sin compilar: no se afirma que compila.
+
+Verificación en vivo (plan en README-FASE2.md §39): crear propuesta de prueba sin parche por curl, Permitir en la isla, Ejecutar y vigilar la tarjeta pasado el minuto: sin error "API no responde" a los 60 s, el spinner sigue, la tarea pasa a aplicada; luego Revertir borra rama + worktree. Si el error sale a los 60 s, comprobar el HEAD antes de diagnosticar (misma trampa que las sesiones 9 y 38: instancia vieja corriendo).

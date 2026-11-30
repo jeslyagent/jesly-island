@@ -199,6 +199,10 @@ public struct JeslyAPIClient: Sendable {
     /// el servidor responde su 400 (el store lo muestra en
     /// `lastError`): nunca se inventa texto. Las demás acciones
     /// siguen con cuerpo vacío, como hasta ahora.
+    ///
+    /// Solo `.execute` lleva timeout largo (600 s): el run del agente
+    /// tarda minutos y con los 60 s por defecto la tarjeta diría que
+    /// la API no responde aunque el servidor termine bien.
     public func proposalAction(_ action: ProposalAction, taskId: String, instruction: String? = nil) async throws -> JeslyTask {
         let body: [String: Any]
         if action == .execute, let instruction, !instruction.isEmpty {
@@ -206,10 +210,15 @@ public struct JeslyAPIClient: Sendable {
         } else {
             body = [:]
         }
-        let response: TaskResponse = try await send(
-            request(path: "/v1/tasks/\(taskId)/\(action.endpoint)", method: "POST", jsonBody: body),
-            as: TaskResponse.self
-        )
+        var urlRequest = request(path: "/v1/tasks/\(taskId)/\(action.endpoint)", method: "POST", jsonBody: body)
+        if action == .execute {
+            // El run del agente tarda minutos: con el timeout por defecto
+            // de URLSession (60 s) la petición expira y la tarjeta miente
+            // diciendo que la API no responde, aunque el servidor termina
+            // bien. Las demás acciones quedan con el timeout de 60 s.
+            urlRequest.timeoutInterval = 600
+        }
+        let response: TaskResponse = try await send(urlRequest, as: TaskResponse.self)
         return response.task
     }
 
