@@ -190,9 +190,24 @@ public struct JeslyAPIClient: Sendable {
     /// para el `task id` exacto: JESLY no tiene hook, así que no hay
     /// fd de `nb-hook` que mantener abierto hasta el clic, como hace
     /// Coucou con los permisos de Claude Code.
-    public func proposalAction(_ action: ProposalAction, taskId: String) async throws -> JeslyTask {
+    ///
+    /// Solo `.execute` lleva cuerpo: `{"task": <instrucción>}` — el
+    /// servidor lo exige (400 sin `task`) y solo vale para propuesta
+    /// `planificada` sin parche del agente `mac`. La instrucción es
+    /// el texto de la propuesta que JC aprobó (`JeslyTask.proposal`).
+    /// Si viene vacía o falta, se manda el cuerpo vacío de siempre y
+    /// el servidor responde su 400 (el store lo muestra en
+    /// `lastError`): nunca se inventa texto. Las demás acciones
+    /// siguen con cuerpo vacío, como hasta ahora.
+    public func proposalAction(_ action: ProposalAction, taskId: String, instruction: String? = nil) async throws -> JeslyTask {
+        let body: [String: Any]
+        if action == .execute, let instruction, !instruction.isEmpty {
+            body = ["task": instruction]
+        } else {
+            body = [:]
+        }
         let response: TaskResponse = try await send(
-            request(path: "/v1/tasks/\(taskId)/\(action.endpoint)", method: "POST", jsonBody: [:]),
+            request(path: "/v1/tasks/\(taskId)/\(action.endpoint)", method: "POST", jsonBody: body),
             as: TaskResponse.self
         )
         return response.task

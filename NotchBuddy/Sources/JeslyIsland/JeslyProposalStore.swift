@@ -171,7 +171,12 @@ final class JeslyProposalStore: ObservableObject {
     func act(_ action: ProposalAction, on task: JeslyTask) async {
         do {
             let client = JeslyAPIClient()
-            _ = try await client.proposalAction(action, taskId: task.id)
+            // Solo Ejecutar lleva instrucción: el texto de la
+            // propuesta que JC aprobó (`task.proposal`). El servidor
+            // la exige (400 sin `task`); si falta, `lastError` lo
+            // muestra. Las demás acciones siguen con cuerpo vacío.
+            let instruction = action == .execute ? task.proposal : nil
+            _ = try await client.proposalAction(action, taskId: task.id, instruction: instruction)
             lastError = nil
             decidedIds.insert(task.id)
             JeslyProposalsPoller.shared.refreshNow()

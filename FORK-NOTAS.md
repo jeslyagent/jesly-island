@@ -2157,3 +2157,43 @@ la Mac lo confirma. Plan de verificación en vivo en
 README-FASE2.md §36 (que el aviso no aparezca al arrancar,
 a los 30 s ni al cabo de un rato; si estaba en pantalla,
 desaparece tras reiniciar; «Comprobar ahora» no hace nada).
+
+**VERIFICADA en vivo 2026-11-29 (JC: «no» — el aviso ya no
+sale).** Incidencia en el camino: tras el pull (`576f45c1`
+confirmado en `git log`) el aviso volvió a salir. Causa: el
+proceso que corría era de las 11:35 a.m. (PID 807, ruta
+DerivedData del fork) — el Cmd+R no lo había reemplazado —
+y su `MacUpdater` viejo seguía con el timer horario. El
+Coucou viejo (`/Applications/Coucou.app`) NO estaba
+corriendo (descartado por `ps aux`). Solución: `kill 807` +
+Cmd+R en Xcode; tras el relanzamiento limpio, el aviso ya
+no aparece. Lección: ante un aviso que reaparece con el
+fix ya pusheado, comprobar con `ps aux` la hora de inicio
+del proceso antes de diagnosticar el código — un Cmd+R no
+siempre reemplaza la instancia que corre.
+
+## Prueba «Oye JESLY» en vivo — VERIFICADA 2026-11-29
+
+Último paso sin probar de la Fase 6. Todo en `~/Downloads/jesly-ia` (el servidor, no el fork).
+
+Instalación: `brew install python@3.12 portaudio` → venv 3.12 → `pip install -r services/wake-word/requirements.txt` (pin roto: `vosk>=0.3.45` no existe para macOS arm64 + 3.12; cambiado a `vosk==0.3.44`, cambio local sin commitear) → modelo pequeño `vosk-model-small-es-0.42` → `bash scripts/arrancar-wake-word.sh` (PID 14567, 19:33 AST).
+
+Vosk pequeño NO puede con el nombre: en archivo lo transcribe «es el y», «explica», «incumplimiento»… y alucina palabras del silencio («calculadora gratuita…»). Variantes añadidas al detector (`detector.py`, cambio local sin commitear): `es el y|es el i|esly|esli`. El arreglo casaba en archivo pero en vivo nunca despertó (wakeCount 0; el pitido que oyó JC no era del demonio — el log no tenía línea de despertar).
+
+Modelo grande `vosk-model-es-0.42` (1.4 GB, WER 7.50/5.84 frente a 16.02/11.21; ~4 GB de RAM): lo oye como «jesse» (toma 2) y «jess» (toma 3, parcial «jéssica») — raíz estable «jess». Detector con `jesse|jess|jessica`. Cambio de modelo: `mv vosk-es vosk-es-small && mv vosk-es-large vosk-es` (el pequeño queda de respaldo). `--test-wav` con el grande: «¡Oye JESLY!» + ciclo OK (50.1s, transcrito 40, respuesta 398, hablado).
+
+VERIFICADA en vivo 2026-11-29: primer despertar en vivo 20:23:13 (#1) con el modelo grande + detector corregido; ciclo completo (grabado 2.0s, transcrito 40, respuesta 403, hablado, 46.0s). En silencio, JC: «me respondió bien». Con ruido de fondo las respuestas salían de otro tema (Amara, Sobremar): el STT y el chat se verificaron por separado y están bien (STT: «¿Qué hora es?» exacto en 1s; chat por texto: «No tengo acceso a la hora actual») — era el audio de fondo colándose en la grabación.
+
+Hallazgo al cierre: el chat no sabe la hora (el modelo nunca recibe la fecha/hora). Fix aplicado en el servidor: `timeAnswer()` en `apps/api/src/personal/digest.ts` + intercept en `apps/api/src/routes/chat.ts` (mismo patrón que «buenos días»): «¿qué hora es?» → «Son las 8 y 33 de la noche.» (reloj del servidor, zona America/Santo_Domingo); también «¿qué día es hoy?». «¿Qué hora es la reunión?» sigue yendo al modelo. Probado en simulación (Node). VERIFICADO por voz 2026-11-29 (JC: «me respondió bien con la hora actual»). Incidencia en el camino: la primera versión del detector solo aceptaba «¿qué hora es?» exacto y la pregunta de JC por voz fue al modelo, que se negó diciendo que está especializado en sus proyectos. Se amplió el detector a las formas naturales (dame/dime la hora, me puedes dar/decir la hora, tienes la hora, la hora, qué hora es ahora mismo…); «¿qué hora es la reunión?» sigue yendo al modelo.
+
+Demonio al cierre: corre con el modelo grande (reiniciado 20:22:51). Cambios locales sin commitear en `jesly-ia`: `requirements.txt` (vosk==0.3.44), `detector.py` (variantes), `apps/api/src/personal/digest.ts` + `apps/api/src/routes/chat.ts` (hora/fecha). Scripts de diagnóstico en /tmp de la Mac: `grabar-prueba.py`, `que-oye-vosk.py`, `grabar-pregunta.py`. Nota: `arrancar-wake-word.sh` solo espera 3 s a /status; el modelo grande tarda ~30 s en cargar — si dice FALLO, esperar y comprobar con curl.
+
+## Fix Ejecutar — cuerpo `{"task": ...}` que faltaba (2026-11-29)
+
+Bug real (lectura de código, ambos lados): el botón Ejecutar siempre daba 400. El servidor exige cuerpo `{"task": "<instrucción>"}` en `POST /v1/tasks/:id/execute` (400 sin él), pero la isla mandaba `jsonBody: [:]` para todas las acciones. Contrato del servidor: solo `planificada`, agente `mac`, sin parche (409 si no); crea rama `jesly-test/<corto>` + worktree, corre el agente `mac` confinado al worktree y commitea como "JESLY (agent)" (→ `aplicada`); si no escribe nada, `applied:false`, rama borrada, sigue en `planificada`; si el run falla, 503, sigue en `planificada`; main nunca se toca.
+
+Fix (2 archivos): `JeslyAPIClient.proposalAction` gana `instruction: String? = nil` y solo con `.execute` e instrucción no vacía manda `["task": instruction]`; si no, cuerpo vacío y el servidor responde su 400 (nunca se inventa texto). `JeslyProposalStore.act` pasa `task.proposal` cuando la acción es `.execute`. Las demás acciones intactas. El multipart de `transcribe` NO se tocó (fix `e495700` intacto, verificado por lectura).
+
+Verificación en local: balance 0 con escáner Swift-aware en los 2 archivos; greps: único llamador variable de `proposalAction` es `act`; `["task": ...]` solo en `proposalAction`; el store pasa `task.proposal` solo para `.execute`. Sin compilar: no se afirma que compila.
+
+Verificación en vivo (plan en README-FASE2.md §38): crear propuesta de prueba sin parche por curl, Permitir en la isla, Ejecutar (tarda minutos), comprobar rama `jesly-test/<corto>` + worktree con el archivo nuevo + commit de JESLY (agent) + main intacto, y Revertir borra rama + worktree.

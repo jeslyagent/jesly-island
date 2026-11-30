@@ -3081,3 +3081,54 @@ fase y `latest` viven solo en memoria). Opcional: en
 Ajustes → General → Actualizaciones, tocar «Comprobar
 ahora»: no debe pasar nada (ni petición, ni tarjeta, ni
 cambio de estado).
+
+**VERIFICADA en vivo 2026-11-29 (JC: «no» — el aviso ya no
+sale).** Incidencia: tras el pull (`576f45c1` confirmado)
+el aviso volvió a salir porque el proceso que corría era de
+las 11:35 a.m. (PID 807, DerivedData del fork) — el Cmd+R
+no lo había reemplazado — y su `MacUpdater` viejo seguía
+con el timer horario. El Coucou viejo
+(`/Applications/Coucou.app`) NO corría (descartado por
+`ps aux`). Solución: `kill 807` + Cmd+R; tras el
+relanzamiento limpio, el aviso ya no aparece. Lección: ante
+un aviso que reaparece con el fix pusheado, comprobar con
+`ps aux` la hora de inicio del proceso antes de
+diagnosticar el código.
+
+## §37 — «Oye JESLY» en vivo (2026-11-29)
+
+Último paso sin probar de la Fase 6. Todo en `~/Downloads/jesly-ia` (el servidor, no el fork).
+
+Vosk pequeño NO puede con el nombre: en archivo lo transcribe «es el y», «explica», «incumplimiento»… y alucina palabras del silencio. Modelo grande `vosk-model-es-0.42` (1.4 GB): lo oye como «jesse» (toma 2) y «jess» (toma 3) — raíz estable «jess». Detector con `jesse|jess|jessica` (más las variantes del pequeño: `es el y|es el i|esly|esli`). Cambio: `mv vosk-es vosk-es-small && mv vosk-es-large vosk-es` (el pequeño queda de respaldo). Pin roto en `requirements.txt`: `vosk>=0.3.45` no existe para macOS arm64 + 3.12 → `vosk==0.3.44`. `--test-wav` con el grande: «¡Oye JESLY!» + ciclo OK (50.1s, hablado).
+
+**VERIFICADA en vivo 2026-11-29:** primer despertar en vivo 20:23:13 (#1) con el modelo grande + detector corregido; ciclo completo (grabado 2.0s, transcrito 40, respuesta 403, hablado, 46.0s). En silencio, JC: «me respondió bien». Con ruido de fondo las respuestas salían de otro tema (Amara, Sobremar): STT y chat verificados por separado y están bien (STT: «¿Qué hora es?» exacto en 1s; chat por texto: «No tengo acceso a la hora actual») — era el audio de fondo colándose en la grabación.
+
+Hallazgo al cierre: el chat no sabe la hora (el modelo nunca recibe la fecha/hora). Fix aplicado: `timeAnswer()` en `apps/api/src/personal/digest.ts` + intercept en `apps/api/src/routes/chat.ts` (mismo patrón que «buenos días»): «¿qué hora es?» → hora real de Santo Domingo; también «¿qué día es hoy?». «¿Qué hora es la reunión?» sigue yendo al modelo. Probado en simulación (Node). VERIFICADO por voz 2026-11-29 (JC: «me respondió bien con la hora actual»). Incidencia: la primera versión solo aceptaba «¿qué hora es?» exacto y la pregunta por voz fue al modelo, que se negó; se amplió a las formas naturales (dame/dime la hora, me puedes dar/decir la hora, tienes la hora, la hora…). «¿Qué hora es la reunión?» sigue yendo al modelo.
+
+Demonio al cierre: corre con el modelo grande (reiniciado 20:22:51). Cambios locales sin commitear en `jesly-ia`: `requirements.txt`, `detector.py`, `digest.ts` + `chat.ts` (hora/fecha). Nota: `arrancar-wake-word.sh` solo espera 3 s a /status; el modelo grande tarda ~30 s en cargar — si dice FALLO, esperar y comprobar con curl.
+
+## §38 — Botón Ejecutar: cuerpo `{"task": ...}` que faltaba (2026-11-29)
+
+**Bug (real, verificado por lectura de código en ambos lados):** el botón Ejecutar de la tarjeta de sesión siempre daba 400. El servidor exige cuerpo `{"task": "<instrucción para el agente>"}` en `POST /v1/tasks/:id/execute` (400 "Falta 'task'" sin él), pero la isla mandaba cuerpo vacío para TODAS las acciones (`proposalAction` con `jsonBody: [:]`).
+
+**Contrato real del servidor** (`routes/tasks.ts` + `agents/approved-run.ts`): solo vale para propuesta en `planificada`, agente `mac`, SIN parche (409 si no). Crea rama `jesly-test/<id-corto>` + worktree, corre el agente `mac` con esa instrucción y allowlist confinado al worktree, y commitea lo escrito como "JESLY (agent)" (`planificada` → `aplicada`). Si el agente no escribe nada: `applied:false`, se borra la rama y la tarea sigue en `planificada`. Si el run falla: 503, la tarea sigue en `planificada`. El checkout principal nunca se toca.
+
+**Fix (2 archivos de código, nada más):**
+- `JeslyAPIClient.swift` — `proposalAction` gana el parámetro opcional `instruction: String? = nil`: solo con `.execute` y una instrucción no vacía manda `["task": instruction]`; en cualquier otro caso (otra acción, o instrucción vacía/falta) manda el cuerpo vacío de siempre y el servidor responde su 400, que el store muestra en `lastError`. Nunca se inventa texto.
+- `JeslyProposalStore.swift` — `act(_:on:)` pasa `task.proposal` (el texto que JC aprobó) cuando la acción es `.execute`, y `nil` en las demás.
+- Las demás acciones (approve/reject/discard/apply/revert) quedan intactas con cuerpo vacío. El multipart de `transcribe` NO se tocó: el fix `e495700` sigue intacto en local (verificado por lectura: `Content-Type: audio/wav\r\n\r\n` seguido directo de `audioData`).
+
+**Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en los 2 archivos; greps: único llamador variable de `proposalAction` es `act` (el otro es `.approve` fijo, sin tocar); `["task": ...]` solo existe en `proposalAction`; el store pasa `task.proposal` solo para `.execute`. No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).** Primero crear una propuesta de prueba SIN parche (el servidor viejo la descartó; la B original ya no existe), por curl con la clave:
+```bash
+set -a; source .env; set +a
+curl -s -X POST http://127.0.0.1:3000/v1/tasks \
+  -H "Authorization: Bearer $JESLY_API_KEY" -H "Content-Type: application/json" \
+  -d '{"title":"Prueba Ejecutar (Fase 6)","kind":"propuesta","agent_id":"mac","proposal":"Crea el archivo docs/verificacion-ejecutar-2026-11-29.md con una línea que diga que Ejecutar funciona."}'
+```
+1. En la isla, la tarjeta de permiso muestra la propuesta → tocar **Permitir** (pasa a `planificada`; la tarjeta de sesión muestra **Ejecutar / Descartar**).
+2. Tocar **Ejecutar**: la tarjeta pasa a "Ejecutando en la rama de prueba." — tarda (el agente corre de verdad; minutos, no segundos).
+3. Cuando termina, la tarjeta muestra la tarea `aplicada` con el diff. Comprobar en terminal: `git branch --list 'jesly-test/*'` muestra `jesly-test/<corto>`; el worktree `~/.cache/jesly/worktrees/<corto>` tiene `docs/verificacion-ejecutar-2026-11-29.md`; el commit es de `JESLY (agent)`; el checkout principal NO tiene el archivo (main intacto).
+4. Tocar **Revertir**: rama y worktree desaparecen (`git branch --list 'jesly-test/*'` vacío).
+5. Si algo falla: un 400 ya no puede ser el cuerpo vacío (ese bug está muerto); el error que salga en la tarjeta (`lastError`) es del servidor y se diagnostica con él.
