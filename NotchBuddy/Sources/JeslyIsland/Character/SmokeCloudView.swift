@@ -73,7 +73,7 @@ public struct SmokeCloudView: View {
         TimelineView(.animation(minimumInterval: compact ? 0.9 / 30.0 : 0.9 / 60.0)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             let frame = SmokeCloudView.makeFrame(
-                now: now, size: size, state: state, stateSince: stateSince,
+                now: now, size: CGSize(width: size, height: size), state: state, stateSince: stateSince,
                 emote: emote, emoteSince: emoteSince, listening: listening,
                 joySince: joySince, isDancing: isDancing, morph: morphSmooth,
                 cursor: cursor
