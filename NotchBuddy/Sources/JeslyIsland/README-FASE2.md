@@ -3468,3 +3468,26 @@ Reporte JC: el demonio responde por voz pero el punto del chip se queda rojo. Ca
 4. Borrar la principal: pon un agente como pill principal, bórralo → la principal vuelve a VS Code (`integration_claude`).
 5. Historial al relanzar: chatea con un agente, cierra la app del todo, reábrela → el agente sigue activo con su historial.
 6. Regresión: el chat general queda intacto al pausar o borrar; Jesly Code no aparece en Mis agentes y no se puede borrar.
+
+## §53 — Sesión 22: bloquear el botón Ejecutar mientras trabaja (2026-12-03)
+
+**Qué pidió JC:** que un doble toque a Ejecutar no lance dos runs (tarea `5944b960`, 2026-11-29: ejecución #1 200 en 124,5 s, #2 503 por doble toque — dos runs concurrentes chocan y el segundo borra la rama del primero —, #3 200 en 298,9 s).
+
+**Guarda por tarea en el store:** `JeslyProposalStore` (`@MainActor`) gana `executingTaskIds: Set<String>` (`@Published private(set)`) + `isExecuting(taskId:)`. `act` es el embudo único de todas las acciones (normal y directo pasan por ahí, incluido `proposalActionDirect`), así que la guarda vive ahí y no en la vista: dos tarjetas pueden mostrar la misma tarea y el doble toque puede ganarle a la UI. `act` ahora devuelve `Bool` (`@discardableResult`): si la tarea ya está ejecutándose, cualquier acción sobre ella se ignora (`false`); si es `.execute`, el id se marca antes de la llamada y se quita en `defer` — con éxito, error y timeout (el cliente tiene timeout de 600 s). Solo vive en memoria: al relanzar está vacío, así que nunca deja un botón muerto. La comprobación y la inserción son atómicas: `act` corre en @MainActor y no hay `await` entre ambas. Los llamadores internos (`answerPermission` → approve/reject) no cambian: el `@discardableResult` los cubre, y una tarea en espera nunca está ejecutándose.
+
+**Botón bloqueado en las dos tarjetas:** `JeslyProposalView` y `JeslySessionView` (las dos muestran Ejecutar, cada una con su propio `working` local) hacen lo mismo: la fila de acciones se bloquea con `.disabled(working || store.isExecuting(taskId: task.id))` — todos los botones DE LA MISMA tarea (Aprobar, Descartar, Aplicar, Revertir) mientras su Ejecutar corre, porque actúan sobre la misma tarea y chocarían con el run; otras tareas no se tocan. El botón Ejecutar dice «Ejecutando…» mientras su tarea ejecuta (`buttonTitle`, en ambas vistas). El `run` de ambas vistas hace pre-chequeo (`if store.isExecuting { return }`) antes de tocar `working` ni el feedback, y respeta el `false` del store (`guard await store.act(...) else { return }`). El spinner vive mientras haya algo ejecutándose (`working || !store.executingTaskIds.isEmpty`), así que no se apaga antes si un segundo toque cae en el hueco. La fila de Verificar/Publicar no se toca: solo aparece con la tarea en `aplicada`, y Ejecutar no corre sobre aplicadas. El «Ejecutar» de workflows (`JeslyWorkflowsSkillsViews.swift`, `POST /v1/workflows/:id/run`) es otra acción y otro endpoint: fuera de alcance, no se toca.
+
+**Archivos (3 tocados + docs):**
+- `JeslyIsland/JeslyProposalStore.swift`: `executingTaskIds` + `isExecuting(taskId:)`, guarda en `act` + `-> Bool`.
+- `JeslyIsland/Views/JeslyProposalCardView.swift`: `buttonTitle`, fila bloqueada, pre-chequeo en `run`, spinner por el store.
+- `JeslyIsland/Views/JeslySessionCardView.swift`: lo mismo que en la tarjeta de propuesta.
+- Docs: §53 + entrada «Sesión 22» en `FORK-NOTAS.md`.
+
+**Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en los 3 archivos Swift; greps: `act` solo la llaman los dos `run` y `answerPermission` (interno, cubierto por `@discardableResult`); `executingTaskIds`/`isExecuting` solo en los 3 archivos; el Ejecutar de workflows sigue en su store aparte. No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).** Reinstalar con el ciclo de siempre.
+1. Doble toque a Ejecutar (planificada sin parche) → un solo run en `logs/api.log` (un solo `POST /v1/tasks/:id/execute`); el segundo toque no hace nada y el feedback no cambia.
+2. Durante la ejecución, el botón dice «Ejecutando…» y toda la fila (incluido Descartar) está bloqueada; otra tarea sigue ejecutable (su fila no se bloquea).
+3. Si la ejecución falla o agota el tiempo (600 s), el botón se desbloquea solo y se puede reintentar.
+4. Ejecutar directo (Jesly Code, en el principal de su carpeta) igual: doble toque → un solo run.
+5. Regresión: Aprobar, Descartar, Aplicar y Revertir siguen funcionando con normalidad cuando nada ejecuta; Verificar/Publicar intactos en tareas aplicadas.

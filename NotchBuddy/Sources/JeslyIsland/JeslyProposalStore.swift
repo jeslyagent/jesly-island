@@ -75,6 +75,19 @@ final class JeslyProposalStore: ObservableObject {
     private var decidedIds: Set<String> = []
     /// Ids con una auto-aprobación en vuelo: no se aprueban dos veces.
     private var autoApprovingIds: Set<String> = []
+    /// Ids con un Ejecutar en vuelo (sesión 22): el segundo toque se
+    /// ignora — dos runs concurrentes chocan (el segundo borra la
+    /// rama del primero, tarea 5944b960, 2026-11-29). Solo vive en
+    /// memoria: al relanzar está vacío, así que nunca deja un botón
+    /// muerto. Se quita en `defer` al terminar, con éxito, error o
+    /// timeout.
+    @Published private(set) var executingTaskIds: Set<String> = []
+
+    /// ¿Está ejecutándose esta tarea? Lo leen las tarjetas para
+    /// bloquear sus botones y mostrar «Ejecutando…» mientras corre.
+    func isExecuting(taskId: String) -> Bool {
+        executingTaskIds.contains(taskId)
+    }
     private let alwaysRulesKey = "com.jesly.island.alwaysRules"
 
     private init() {
@@ -168,7 +181,27 @@ final class JeslyProposalStore: ObservableObject {
     /// `POST /v1/tasks/:id/<acción>`; la decisión solo vale para
     /// ese `task id` — JESLY no tiene hook, no hay fd que mantener
     /// abierto hasta el clic como hace Coucou.
-    func act(_ action: ProposalAction, on task: JeslyTask) async {
+    ///
+    /// Devuelve si la acción llegó a correr (sesión 22): `false`
+    /// cuando la tarea ya está ejecutándose y la llamada se ignora.
+    /// Una sola acción por tarea a la vez — cualquier otra acción
+    /// sobre una tarea en ejecución chocaría con el run, así que
+    /// también se ignora. La comprobación y la inserción son
+    /// atómicas: `act` corre en @MainActor y no hay `await` entre
+    /// ambas, así que el doble toque (o dos tarjetas con la misma
+    /// tarea) no puede colarse. El id se quita en `defer`, así que
+    /// el botón vuelve solo con éxito, error o timeout.
+    @discardableResult
+    func act(_ action: ProposalAction, on task: JeslyTask) async -> Bool {
+        guard !executingTaskIds.contains(task.id) else { return false }
+        if action == .execute {
+            executingTaskIds.insert(task.id)
+        }
+        defer {
+            if action == .execute {
+                executingTaskIds.remove(task.id)
+            }
+        }
         do {
             let client = JeslyAPIClient()
             // Solo Ejecutar lleva instrucción: el texto de la
@@ -199,6 +232,7 @@ final class JeslyProposalStore: ObservableObject {
         } catch {
             lastError = error.localizedDescription
         }
+        return true
     }
 
     // MARK: - Verificación y publicación (Fase 4, sesión 1)

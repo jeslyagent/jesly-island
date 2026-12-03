@@ -83,11 +83,11 @@ struct JeslyProposalView: View {
                         } else {
                             ForEach(task.availableActions, id: \.self) { action in
                                 if action == primaryAction(for: task) {
-                                    PrimaryButton(verbatim: action.shortTitle) {
+                                    PrimaryButton(verbatim: buttonTitle(for: action, task: task)) {
                                         Task { await run(action, shownId: shownId) }
                                     }
                                 } else {
-                                    SecondaryButton(verbatim: action.shortTitle) {
+                                    SecondaryButton(verbatim: buttonTitle(for: action, task: task)) {
                                         Task { await run(action, shownId: shownId) }
                                     }
                                 }
@@ -95,14 +95,19 @@ struct JeslyProposalView: View {
                         }
                     }
                     .padding(.top, 4)
-                    .disabled(working)
+                    // Sesión 22: la fila entera se bloquea mientras SU
+                    // tarea ejecuta (el `working` local solo cubre
+                    // esta tarjeta; la guarda del store cubre el
+                    // doble toque y la otra tarjeta con la misma
+                    // tarea). Otras tareas no se tocan.
+                    .disabled(working || store.isExecuting(taskId: task.id))
                     if let feedback, feedbackForId == shownId {
                         Text(feedback)
                             .font(.system(size: 12.5))
                             .foregroundColor(feedbackIsError ? .orange : Color(hex: "#E8E0D0"))
                             .padding(.top, 4)
                     }
-                    if working {
+                    if working || !store.executingTaskIds.isEmpty {
                         ProgressView().controlSize(.small).padding(.top, 4)
                     }
                 }
@@ -142,11 +147,24 @@ struct JeslyProposalView: View {
         task.availableActions.first { !$0.isDestructive }
     }
 
+    /// Texto del botón: «Ejecutando…» mientras SU tarea ejecuta
+    /// (sesión 22); el resto, su título corto.
+    private func buttonTitle(for action: ProposalAction, task: JeslyTask) -> String {
+        if action == .execute, store.isExecuting(taskId: task.id) { return "Ejecutando…" }
+        return action.shortTitle
+    }
+
     private func run(_ action: ProposalAction, shownId: String?) async {
         guard let task = store.current, task.id == shownId else { return }
+        // Sesión 22: si la tarea ya está ejecutándose, el segundo
+        // toque no hace nada — y no toca `working` ni el feedback:
+        // el run en vuelo sigue siendo el dueño de ambos. La guarda
+        // del store (en `act`) cubre el caso residual en que dos
+        // toques caigan antes de que cualquiera marque el id.
+        if store.isExecuting(taskId: task.id) { return }
         working = true
         defer { working = false }
-        await store.act(action, on: task)
+        guard await store.act(action, on: task) else { return }
         if store.lastError == nil {
             feedback = feedbackFor(action, direct: JeslyDirectTasks.contains(task.id))
             feedbackIsError = false
