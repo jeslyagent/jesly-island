@@ -82,9 +82,17 @@ final class JeslyProposalsPoller: ObservableObject {
             async let planned = client.plannedProposals()
             async let applied = client.appliedProposals()
             let (pendingTasks, plannedTasks, appliedTasks) = try await (pending, planned, applied)
+            let oldIds = Set(proposals.map { $0.id })
             proposals = pendingTasks
             plannedProposals = plannedTasks
             appliedProposals = appliedTasks
+            // Sesión 23: llegó una propuesta nueva que espera
+            // aprobación → la isla despierta (y el reloj de sueño
+            // reinicia). Solo las pendientes: una planificada o
+            // aplicada es una tarea que JC ya aprobó.
+            if !Set(pendingTasks.map { $0.id }).isSubset(of: oldIds) {
+                AppState.shared.noteInteraction()
+            }
             apiReachable = true
             lastError = nil
         } catch {

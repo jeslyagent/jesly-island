@@ -3491,3 +3491,28 @@ Reporte JC: el demonio responde por voz pero el punto del chip se queda rojo. Ca
 3. Si la ejecución falla o agota el tiempo (600 s), el botón se desbloquea solo y se puede reintentar.
 4. Ejecutar directo (Jesly Code, en el principal de su carpeta) igual: doble toque → un solo run.
 5. Regresión: Aprobar, Descartar, Aplicar y Revertir siguen funcionando con normalidad cuando nada ejecuta; Verificar/Publicar intactos en tareas aplicadas.
+
+## §54 — Sesión 23: bostezo con disparador vivo — la isla se duerme sola (2026-12-03)
+
+**Qué pidió JC:** que el bostezo tenga disparador vivo (la sesión 20 lo cableó al entrar a `.sleeping`, pero nada llevaba a la isla a dormir).
+
+**Diseño:** la isla se duerme tras **5 min sin interacción**. El flotante usa 2 min (`DesktopMochiLogic.sleepTimeout` + ratón a ≥150 pt + sin agente activo); la isla espera más porque es la superficie principal y JC lee en ella. `AppState.noteInteraction()` central: actualiza `lastInteractionAt` y despierta si `stateOverride == .sleeping`. Un `Timer` de 30 s (`startSleepTimer`, desde `init`, `[weak self]` + `MainActor.assumeIsolated` como el sondeo de `IslandWindowController`, tolerancia 5 s, modo `.common`) llama a `checkSleep()`. Condiciones, que leen el estado real y no un flag que se pueda quedar desincronizado: override nil (regla de oro: nunca se pisa un `.error` ni ningún otro override), plegada (`mode != .expanded`), sin voz, sin aprobación ni pregunta pendiente, ninguna tarea en working/thinking/searching, la enfocada no está en error, y 5 min desde la última interacción. Al dormirse, `stateOverride = .sleeping` → el `onChange` de la sesión 20 dispara el bostezo y luego el render de dormida (sesión 18: ojos cerrados + Z + respiración lenta).
+
+**Puntos de interacción:** `didSet` de `mode` (a expandida), `voiceActive` (al activarse), `pendingApproval` y `pendingQuestion` (al aparecer); `sendMessage` (primera línea); `syncPill` en `HookServer` (el embudo vivo de la actividad de tarea por hooks); el poller de propuestas (una pendiente nueva). NO se enganchan el sondeo del ratón ni `lastActivity`: ese campo solo se escribe al expandir y su `resetActivity()` no lo llama nadie. Tampoco se engancharon `addTask`/`updateTask` de `AppState`: no tienen llamadores (el camino vivo de los estados de tarea es `HookServer`, no ellos). El flotante, el Flow Hub y el render de dormida no se tocan; el `onChange` del bostezo (sesión 20) tampoco.
+
+**Archivos (4 tocados + docs):**
+- `App/AppState.swift`: constantes `sleepAfterInactivity` (300) / `sleepCheckInterval` (30), `lastInteractionAt`, `sleepTimer`, `noteInteraction()`, `wakeIfSleeping()`, `startSleepTimer()`, `checkSleep()`; `didSet` en `mode`, `voiceActive`, `pendingApproval`, `pendingQuestion`; arranque del temporizador en `init`.
+- `App/IslandViewContent.swift`: `noteInteraction()` en la primera línea de `sendMessage`.
+- `App/HookServer.swift`: `noteInteraction()` al inicio de `syncPill` (`@MainActor`).
+- `JeslyIsland/Api/JeslyProposalsPoller.swift`: propuesta pendiente nueva → `noteInteraction()`.
+
+**Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en los 4 archivos Swift; greps: `noteInteraction` solo en los puntos listados; `syncPill` es `@MainActor` (la llamada directa es válida); `updateTask`/`addTask` sin llamadores; `resetActivity()` sin llamadores; el flotante y el Flow Hub intactos. No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).** Reinstalar con el ciclo de siempre. Dejar la isla plegada 5 min sin tocarla es la prueba larga; para no esperar, el plan cubre cada camino:
+1. Dormir: dejar la isla plegada 5 min sin tocarla → bostezo (rubor + boca abierta 1,8 s) y luego dormida (ojos cerrados + Z + respiración lenta).
+2. Despertar al abrir: tocar la isla dormida → despierta al instante (nube normal, sin Z).
+3. Despertar al escribir: escribirle dormida → despierta y responde.
+4. No se duerme trabajando: con una tarea en working/thinking/searching, 5 min después sigue despierta.
+5. No se duerme abierta: con la isla expandida, 5 min después sigue despierta.
+6. El error manda: con un error encima (override `.error`), la isla no se duerme ni se despierta por inactividad.
+7. Regresión: estados, emotes (toque, «gracias», lupa), baile con música.

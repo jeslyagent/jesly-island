@@ -8,7 +8,13 @@ final class AppState: ObservableObject {
     static let shared = AppState()
 
     // Island state
-    @Published var mode: IslandMode = .hidden
+    @Published var mode: IslandMode = .hidden {
+        didSet {
+            // Sesión 23: abrir la isla es interactuar: reinicia el
+            // reloj de sueño y despierta si estaba dormida.
+            if mode == .expanded { noteInteraction() }
+        }
+    }
     @Published var view: IslandView = .overview
 
     // Tasks
@@ -17,6 +23,22 @@ final class AppState: ObservableObject {
 
     // Bot state override
     @Published var stateOverride: BotState? = nil
+
+    // MARK: - Sueño por inactividad (sesión 23)
+    /// La isla se duerme sola tras 5 min sin interacción: `stateOverride`
+    /// pasa a `.sleeping` y el `onChange` de la sesión 20 dispara el
+    /// bostezo (luego el render de dormida de la sesión 18: ojos
+    /// cerrados + Z + respiración lenta). 5 min, no 2 como el flotante
+    /// (`DesktopMochiLogic.sleepTimeout`): la isla es la superficie
+    /// principal y JC lee en ella, así que espera más. Se revisa cada
+    /// 30 s con `sleepTimer`.
+    static let sleepAfterInactivity: TimeInterval = 300
+    static let sleepCheckInterval: TimeInterval = 30
+    /// Última interacción del usuario con la isla (ver
+    /// `noteInteraction()`). NO es `lastActivity`: ese campo solo se
+    /// escribe al expandir y su `resetActivity()` no lo llama nadie.
+    var lastInteractionAt: Date = .now
+    private var sleepTimer: Timer?
 
     // Real notch dimensions (set by IslandWindowController on launch)
     var notchWidth:  CGFloat = IslandConst.notchWidth
@@ -666,11 +688,20 @@ final class AppState: ObservableObject {
     @Published var chatHistory: [ChatMessage] = []
 
     // Pending approval request from Claude Code hook
-    @Published var pendingApproval: ApprovalInfo? = nil
+    @Published var pendingApproval: ApprovalInfo? = nil {
+        didSet {
+            // Sesión 23: una aprobación pendiente es actividad: despierta.
+            if pendingApproval != nil { noteInteraction() }
+        }
+    }
 
     // Pending AskUserQuestion from Claude Code hook
     @Published var pendingQuestion: AskQuestion? = nil {
-        didSet { QuestionLayout.height = pendingQuestion?.estimatedIslandHeight }
+        didSet {
+            QuestionLayout.height = pendingQuestion?.estimatedIslandHeight
+            // Sesión 23: una pregunta pendiente es actividad: despierta.
+            if pendingQuestion != nil { noteInteraction() }
+        }
     }
 
     /// Every AskUserQuestion waiting for an answer, oldest first: the first one is on the
@@ -725,7 +756,13 @@ final class AppState: ObservableObject {
     @Published var voiceResult: VoiceActionResult? = nil
     /// True from "OK Coucou" until Coucou has finished answering (island stays compact).
     /// Drives Mochi's single attentive pose for the whole exchange.
-    @Published var voiceActive = false
+    @Published var voiceActive = false {
+        didSet {
+            // Sesión 23: activar la voz es interactuar: reinicia el
+            // reloj de sueño y despierta si estaba dormida.
+            if voiceActive { noteInteraction() }
+        }
+    }
     /// Listening / thinking / speaking — drives per-frame Mochi animations.
     /// Set by IslandWindowController; read by BotCanvasView each display frame.
     @Published var voiceSubState: BotVoiceSubState = .none
@@ -857,6 +894,9 @@ final class AppState: ObservableObject {
 
         // Always load integration pills
         loadIntegrationTasks()
+
+        // Sesión 23: el temporizador de sueño por inactividad.
+        startSleepTimer()
     }
 
     // MARK: - Computed
@@ -876,6 +916,58 @@ final class AppState: ObservableObject {
 
     var effectiveState: BotState {
         stateOverride ?? focusTask?.state ?? .idle
+    }
+
+    // MARK: - Sueño por inactividad (sesión 23)
+
+    /// El usuario hizo algo en la isla: reinicia el reloj de sueño y,
+    /// si estaba dormida, la despierta. Punto central: lo llaman los
+    /// `didSet` de `mode`/`voiceActive`/`pendingApproval`/
+    /// `pendingQuestion`, `sendMessage`, la llegada de propuestas y
+    /// `syncPill` (actividad de tarea por hooks). NO lo llama el
+    /// sondeo del ratón: pasar el cursor por encima no es interactuar.
+    func noteInteraction() {
+        lastInteractionAt = .now
+        wakeIfSleeping()
+    }
+
+    /// Despierta la isla solo si el override es el sueño. NUNCA pisa
+    /// un `.error` (lo pone `showError`) ni ningún otro override.
+    private func wakeIfSleeping() {
+        if stateOverride == .sleeping {
+            stateOverride = nil
+        }
+    }
+
+    /// Arranca el temporizador que revisa cada 30 s si toca dormir.
+    /// Se llama desde `init`; vive en @MainActor y no retiene ciclos
+    /// (`[weak self]` + `MainActor.assumeIsolated`, como el sondeo
+    /// de `IslandWindowController`).
+    private func startSleepTimer() {
+        guard sleepTimer == nil else { return }
+        let timer = Timer(timeInterval: Self.sleepCheckInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkSleep() }
+        }
+        timer.tolerance = 5
+        RunLoop.main.add(timer, forMode: .common)
+        sleepTimer = timer
+    }
+
+    /// ¿Puede dormirse la isla? Regla de oro: solo si NO hay override
+    /// (`stateOverride == nil`) — nunca se pisa un `.error` ni ningún
+    /// otro estado impuesto. Además: plegada, sin voz, sin aprobación
+    /// ni pregunta pendiente, sin tarea ocupada y sin error en la
+    /// tarea enfocada. El chequeo lee el estado real, no un flag que
+    /// se pueda quedar desincronizado.
+    private func checkSleep() {
+        guard stateOverride == nil else { return }
+        guard mode != .expanded else { return }
+        guard !voiceActive else { return }
+        guard pendingApproval == nil, pendingQuestion == nil else { return }
+        guard !tasks.contains(where: { [.working, .thinking, .searching].contains($0.state) }) else { return }
+        guard effectiveState != .error else { return }
+        guard Date().timeIntervalSince(lastInteractionAt) >= Self.sleepAfterInactivity else { return }
+        stateOverride = .sleeping
     }
 
     // MARK: - Task management

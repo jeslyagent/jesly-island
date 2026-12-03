@@ -1988,6 +1988,9 @@ struct PromptView: View {
     }
 
     private func sendMessage() {
+        // Sesión 23: enviar un mensaje es interactuar: reinicia el
+        // reloj de sueño y despierta la isla si estaba dormida.
+        state.noteInteraction()
         // Still dictating: take the final words (and the right language) before sending.
         if dictation.isRecording {
             Task {

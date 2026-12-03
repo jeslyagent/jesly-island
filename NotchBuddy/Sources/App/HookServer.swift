@@ -230,6 +230,10 @@ final class HookServer: @unchecked Sendable {
     /// no longer waiting.
     @MainActor
     private func syncPill(_ pill: String) {
+        // Sesión 23: algo pasó con esta pill (evento de hook, fin de
+        // turno, error…): es actividad de tarea — reinicia el reloj
+        // de sueño y despierta la isla si estaba dormida.
+        AppState.shared.noteInteraction()
         let state = AppState.shared
         let now = Date()
         var gone = board.keep(pill: pill) { sessions.display(pill: pill, session: $0.rawSession) != nil }
