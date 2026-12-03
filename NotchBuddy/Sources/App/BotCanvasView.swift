@@ -20,6 +20,31 @@ struct BotCanvasView: View {
     @State private var demoEmote: BotEmote? = nil
     @State private var demoEmoteSince: Date = Date()
 
+    /// Emote en vivo (sesión 20): lo que llega por `.triggerEmote`
+    /// (terminar, alertar, investigar, hover, «gracias»…). Manda
+    /// sobre el de prueba mientras está fresco (1,8 s, como
+    /// `SmokeCharacter.isEmoteActive`); el toque lo despeja.
+    @State private var liveEmote: BotEmote? = nil
+    @State private var liveEmoteSince: Date = Date()
+
+    /// Morph por `.botMorphTo` (sesión 20): 1 mientras un archivo
+    /// flota sobre la isla, 0 al soltar o salir. Espejo de
+    /// `state.fileDragOver` (cada post va con el mismo cambio), pero
+    /// cableado para que la notificación tenga observador.
+    @State private var morphTo: CGFloat = 0
+
+    /// El emote que se muestra: el vivo si llegó hace ≤ 1,8 s, si no
+    /// el de prueba. `SmokeCloudView` también caduca el emote por
+    /// `emoteSince`; esto solo decide cuál de los dos manda.
+    private var shownEmote: BotEmote? {
+        if liveEmote != nil, Date().timeIntervalSince(liveEmoteSince) <= 1.8 { return liveEmote }
+        return demoEmote
+    }
+    private var shownEmoteSince: Date {
+        if liveEmote != nil, Date().timeIntervalSince(liveEmoteSince) <= 1.8 { return liveEmoteSince }
+        return demoEmoteSince
+    }
+
     #if !APPSTORE
     @ObservedObject private var spotify = SpotifyController.shared
     @ObservedObject private var nowPlaying = NowPlayingController.shared
@@ -53,10 +78,12 @@ struct BotCanvasView: View {
                     // (`effectiveState`); el morph, el arrastre de
                     // archivo encima de la isla.
                     state: state.effectiveState,
-                    emote: demoEmote,
-                    emoteSince: demoEmoteSince,
+                    emote: shownEmote,
+                    emoteSince: shownEmoteSince,
                     isDancing: isDancing,
-                    morph: state.fileDragOver ? 1 : 0
+                    // Sesión 20: el morph es 1 si cualquiera de las
+                    // dos fuentes lo pide (arrastre o `.botMorphTo`).
+                    morph: max(state.fileDragOver ? CGFloat(1) : CGFloat(0), morphTo)
                 )
                 .onTapGesture {
                     guard state.mode == .expanded else { return }
@@ -74,12 +101,43 @@ struct BotCanvasView: View {
                 // que el de Mochi, así que la vista abierta no cambia.
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
             }
+            // Sesión 20: `.triggerEmote` por fin tiene observador en
+            // la isla — antes nadie la leía y los emotes en vivo
+            // (terminar, alertar, investigar, hover…) no llegaban a
+            // la nube. Todos los que la postean son @MainActor, así
+            // que llega en el hilo principal.
+            .onReceive(NotificationCenter.default.publisher(for: .triggerEmote)) { note in
+                guard let emote = note.object as? BotEmote else { return }
+                liveEmote = emote
+                liveEmoteSince = Date()
+            }
+            // Sesión 20: `.botMorphTo` (1 al entrar el arrastre, 0
+            // al salir o soltar) mueve el morph con animación.
+            .onReceive(NotificationCenter.default.publisher(for: .botMorphTo)) { note in
+                guard let value = note.object as? CGFloat else { return }
+                withAnimation(.easeInOut(duration: 0.25)) { morphTo = value }
+            }
+            // Sesión 20: bostezo al dormir y molesto al fallar, una
+            // sola vez por transición (`onChange` solo dispara al
+            // cambiar el estado). Se reutiliza el canal
+            // `.triggerEmote`: el observador de arriba lo muestra.
+            .onChange(of: state.effectiveState) { _, newState in
+                if newState == .sleeping {
+                    NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.yawn)
+                } else if newState == .error {
+                    NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.annoyed)
+                }
+            }
         }
     }
 
     /// Cicla el emote de prueba (sesión 18). Solo en la isla expandida:
     /// en la plegada el toque abre la isla.
     private func cycleDemoEmote() {
+        // Sesión 20: el toque manda sobre el emote en vivo — si no,
+        // un `love` de hover (1,9 s sobre la nube) taparía el ciclo
+        // hasta 1,8 s después. El orden y la lógica no cambian.
+        liveEmote = nil
         let order: [BotEmote?] = [nil, .wink, .happy, .love, .proud, .surprised]
         let index = order.firstIndex(of: demoEmote) ?? 0
         demoEmote = order[(index + 1) % order.count]

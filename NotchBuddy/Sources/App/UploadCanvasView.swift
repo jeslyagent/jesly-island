@@ -21,6 +21,29 @@ struct UploadCanvasView: View {
                 }
                 .frame(width: 640, height: 176)
 
+                // Sesión 20: la nube de JESLY ES el Mochi de la
+                // subida — el canvas ya no dibuja el Mochi viejo
+                // (gris, `drawMochi` eliminado); la nube hace el
+                // morph del motor (0→1 buzón al entrar, 1→0 bola
+                // en la barra, 0→1 buzón al elegir), con su
+                // posición, giro y aplastar. La ranura del buzón
+                // va sobre la boca del motor: la nube se sube
+                // 0,20·d·morph (boca en −0,404·d, ranura en
+                // −0,198·d del centro; verificado con Python).
+                // Sin hit-testing: los botones de elegir van encima.
+                let mc = max(0, min(1, f.morph))
+                SmokeCloudView(
+                    size: CGFloat(f.d),
+                    compact: true,
+                    state: .idle,
+                    morph: CGFloat(f.morph)
+                )
+                .frame(width: CGFloat(f.d) / 0.6, height: CGFloat(f.d) / 0.6)
+                .rotationEffect(.radians(CGFloat(f.tilt)))
+                .scaleEffect(x: CGFloat(f.sx), y: CGFloat(f.sy))
+                .position(x: CGFloat(f.x), y: CGFloat(f.y + f.hop - 0.20 * f.d * mc))
+                .allowsHitTesting(false)
+
                 // Interactive choose buttons (invisible hit areas at reference positions)
                 if f.chooseAlpha > 0 {
                     chooseOverlay(f: f)
@@ -148,7 +171,9 @@ struct UploadCanvasView: View {
         }
 
         // ── Mochi ─────────────────────────────────────────────────
-        drawMochi(ctx: &c, f: f)
+        // Sesión 20: ya no se dibuja aquí — la nube de JESLY hace
+        // de Mochi (overlay `SmokeCloudView` arriba, con el morph
+        // del motor). El archivo sigue entrando por `f.mouthRect`.
 
         // ── File / suction ────────────────────────────────────────
         if f.fileVisible { drawFile(ctx: &c, f: f) }
@@ -288,126 +313,6 @@ struct UploadCanvasView: View {
             .font(.system(size:12.5, weight:.medium))
             .foregroundColor(Color(hex:"#F1F2F4"))
         cCtx.draw(btn2, at: CGPoint(x:350, y:126), anchor: .center)
-    }
-
-    // MARK: - Mochi (superellipse body + eyes + mouth)
-
-    private func drawMochi(ctx: inout GraphicsContext, f: USFrame) {
-        let R  = f.d / 2 / 1.04
-        let m  = f.morph
-        let mc = max(0, min(m, 1.0))
-
-        var c = ctx
-        c.concatenate(CGAffineTransform(translationX: CGFloat(f.x), y: CGFloat(f.y + f.hop)))
-        c.concatenate(CGAffineTransform(rotationAngle: CGFloat(f.tilt)))
-        c.concatenate(CGAffineTransform(scaleX: CGFloat(f.sx), y: CGFloat(f.sy)))
-
-        let (bp, rx, ry) = usBodyPath(m: m, R: R)
-
-        // ── Body gradient ──────────────────────────────────────────
-        let bodyGrad = Gradient(stops:[
-            .init(color: Color(hex:"#EDEDEF"), location:0),
-            .init(color: Color(hex:"#C4C5CA"), location:1)
-        ])
-        c.fill(bp, with: .linearGradient(bodyGrad,
-            startPoint:  CGPoint(x:  rx*0.7, y: -ry*0.9),
-            endPoint:    CGPoint(x: -rx*0.8, y:  ry*0.9)))
-
-        // ── Edge shadow ────────────────────────────────────────────
-        let shadowGrad = Gradient(stops:[
-            .init(color: .clear, location:0),
-            .init(color: .clear, location:0.62),
-            .init(color: Color.black.opacity(0.12), location:1)
-        ])
-        c.fill(bp, with: .radialGradient(shadowGrad,
-            center: CGPoint(x:0,y:0), startRadius: CGFloat(R*0.2), endRadius: CGFloat(R*1.3)))
-
-        // ── Top rim (box mode) ─────────────────────────────────────
-        if mc > 0.3 {
-            let rimAlpha = max(0, min(1, (mc-0.3)/0.7))
-            var rimCtx = c
-            rimCtx.clip(to: bp)
-            var rim = Path()
-            rim.move(to: CGPoint(x: -rx*0.72, y: -ry+0.9))
-            rim.addLine(to: CGPoint(x: rx*0.72,  y: -ry+0.9))
-            rimCtx.stroke(rim, with: .color(Color.white.opacity(0.6*rimAlpha)),
-                          style: StrokeStyle(lineWidth:1.2, lineCap:.round))
-        }
-
-        // ── Mouth hole ─────────────────────────────────────────────
-        let mh = f.mouth * R * mc
-        if mh > 0.3 {
-            let mw  = 2*rx - 0.24*R
-            let mxO = CGFloat(-mw/2)
-            let myO = CGFloat(-ry + 0.10*R)
-            let mhr = CGFloat(min(mw/2, mh/2))
-            var mCtx = c
-            mCtx.clip(to: bp)
-            let holeGrad = Gradient(stops:[
-                .init(color: Color(red:0.012,green:0.012,blue:0.016), location:0),
-                .init(color: Color(red:0.063,green:0.067,blue:0.078), location:1)
-            ])
-            let holePath = roundedRect(CGRect(x:mxO, y:myO, width:CGFloat(mw), height:CGFloat(mh)), r:Double(mhr))
-            mCtx.fill(holePath, with: .linearGradient(holeGrad,
-                startPoint: CGPoint(x:0, y:myO),
-                endPoint:   CGPoint(x:0, y:myO+CGFloat(mh))))
-            // Bottom lip
-            if mh > 4 {
-                var lip = Path()
-                lip.move(to:    CGPoint(x:mxO+mhr,              y:myO+CGFloat(mh)+0.5))
-                lip.addLine(to: CGPoint(x:mxO+CGFloat(mw)-mhr,  y:myO+CGFloat(mh)+0.5))
-                mCtx.stroke(lip, with: .color(Color.white.opacity(0.55)),
-                            style: StrokeStyle(lineWidth:1, lineCap:.round))
-            }
-        }
-
-        // ── Eyes ───────────────────────────────────────────────────
-        let ew = R * 0.25
-        let eh = R * (0.62 - 0.16*mc)
-        let ey = R * (0.02 + 0.28*mc)
-        let sp = R * 0.30
-        let lx = f.lookX * R * (0.34 - 0.08*mc)
-        let ly = f.lookY * R * (0.16 - 0.09*mc)
-
-        var eCtx = c
-        eCtx.clip(to: bp)
-        for sd in [-1.0, 1.0] {
-            var ec = eCtx
-            ec.concatenate(CGAffineTransform(translationX: CGFloat(sd*sp+lx), y: CGFloat(ey+ly)))
-            drawEyeShape(ctx: &ec, shape: f.eye, w: CGFloat(ew), h: CGFloat(eh))
-        }
-    }
-
-    // MARK: - Eye shapes
-
-    private func drawEyeShape(ctx: inout GraphicsContext, shape: USEyeShape, w: CGFloat, h: CGFloat) {
-        let ink = Color(red:0.055,green:0.059,blue:0.071)
-        switch shape {
-        case .pill:
-            var p = Path()
-            p.addRoundedRect(in: CGRect(x:-w/2, y:-h/2, width:w, height:h),
-                             cornerSize: CGSize(width:w/2, height:w/2))
-            ctx.fill(p, with: .color(ink))
-
-        case .cup:
-            // Flat top + semicircle bottom (cup shape)
-            let hh = h * 0.55
-            var p = Path()
-            p.move(to: CGPoint(x:-w/2, y:-hh/2))
-            p.addLine(to: CGPoint(x: w/2, y:-hh/2))
-            p.addLine(to: CGPoint(x: w/2, y: hh/2-w/2))
-            p.addArc(center: CGPoint(x:0, y:hh/2-w/2), radius:w/2, startAngle:.degrees(0), endAngle:.degrees(180), clockwise:false)
-            p.closeSubpath()
-            ctx.fill(p, with: .color(ink))
-
-        case .content:
-            // Upward arc (content / happy)
-            var p = Path()
-            p.addArc(center: CGPoint(x:0, y:-h*0.12), radius:w*0.85,
-                     startAngle:.degrees(180*0.15), endAngle:.degrees(180*0.85), clockwise:false)
-            ctx.stroke(p, with: .color(ink),
-                       style: StrokeStyle(lineWidth:w*0.5, lineCap:.round))
-        }
     }
 
     // MARK: - File / suction (drawFile port)
@@ -550,26 +455,6 @@ private func drawDocCG(cg: CGContext, cx: Double, cy: Double, wsc: Double, hsc: 
     cg.setFillColor(CGColor(red:0.231,green:0.510,blue:0.961,alpha:1))
     cg.addRect(CGRect(x:x+w*0.18, y:y+h*0.58, width:w*0.64, height:h*0.16))
     cg.fillPath()
-}
-
-// MARK: - Superellipse body path (port of reference bodyPath(m, R))
-
-func usBodyPath(m: Double, R: Double) -> (path: Path, rx: Double, ry: Double) {
-    let mc = max(0, min(m, 1.0))
-    let n  = 2.15 + (5.5-2.15)*mc
-    let rx = R * (1.04 - 0.04*mc)
-    let ry = R * (0.97 - 0.03*mc)
-    var path = Path()
-    for i in 0...96 {
-        let a  = Double(i)/96 * .pi*2
-        let ca = cos(a), sa = sin(a)
-        let px = rx * (ca<0 ? -1 : ca>0 ? 1 : 0) * pow(abs(ca), 2/n)
-        let py = ry * (sa<0 ? -1 : sa>0 ? 1 : 0) * pow(abs(sa), 2/n)
-        if i == 0 { path.move(to:    CGPoint(x:px,y:py)) }
-        else       { path.addLine(to: CGPoint(x:px,y:py)) }
-    }
-    path.closeSubpath()
-    return (path, rx, ry)
 }
 
 // MARK: - Rounded rect helper (mirrors reference rr())

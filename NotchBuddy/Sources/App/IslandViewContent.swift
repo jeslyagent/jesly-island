@@ -1998,6 +1998,13 @@ struct PromptView: View {
         }
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return }
+        // Sesión 20: JC da las gracias → la nube se enamora (rubor
+        // + ojos felices, 1,8 s). Por palabras, no por subcadena:
+        // «desgracias» no dispara.
+        let words = query.lowercased().components(separatedBy: CharacterSet.letters.inverted)
+        if words.contains("gracias") {
+            NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.love)
+        }
         text = ""
         focused = false
         state.chatHistory.append(ChatMessage(role: .user, content: query))

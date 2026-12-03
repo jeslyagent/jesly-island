@@ -3412,3 +3412,35 @@ Reporte JC: el demonio responde por voz pero el punto del chip se queda rojo. Ca
 3. Baile con YouTube: poner un video en Safari (YouTube) → la nube grande Y las minis bailan; al pausar el video, se quedan quietas. Si no bailan, es que MediaRemote no entrega el estado en esa versión de macOS (el controlador no rompe nada: solo queda en `false`).
 4. Tests en la Mac: `bash scripts/test-smoke-character.sh` (debe decir `SmokeCharacter: all cases passed`).
 5. Regresión: sesiones 11–18 igual que antes; CPU en reposo sin cambios.
+
+## §51 — Sesión 20: morph de subida + emotes que faltan (2026-12-03)
+
+**Qué pidió JC:** el morph de subida y los emotes que no tenían botón.
+
+**Morph en la subida clásica (cierra el pendiente explícito de §49):** hasta ahora la subida clásica ocultaba la nube (fundido de 0,25 s) y el canvas dibujaba el Mochi viejo (gris). Ahora la nube de JESLY ES el Mochi de la subida: `UploadCanvasView` pone un overlay `SmokeCloudView` en la posición del motor (`f.x`, `f.y + f.hop`, giro `f.tilt`, aplastar `f.sx`/`f.sy`, tamaño `f.d`, `compact: true`, `state: .idle`), con el morph del motor (`f.morph`: 0→1 buzón al entrar, 1→0 bola en la barra, 0→1 buzón al elegir) y sin hit-testing (los botones de elegir van encima). `drawMochi`, `drawEyeShape` y `usBodyPath` se eliminaron del canvas (solo los usaba él); el archivo sigue entrando por `f.mouthRect` (lo calcula el motor, no el dibujo) y la barra, el texto y el elegir no se tocan. La ranura del buzón va sobre la boca del motor: la nube se sube `0,20·d·morph` (boca en −0,404·d, ranura en −0,198·d del centro; verificado con Python: con el shift la ranura queda a −24,68 pt frente a la boca a −25,04 pt con d = 62). El morph del motor no necesita función pura nueva: la expresión va inline con la derivación en el comentario. `BotPlacement` sigue oculto durante la subida (el overlay es la nube visible; no hay dos bots). Los ojos del motor (pill → cup → content) no se mapean: la nube lleva sus ojos de idle (el motor sigue calculando `f.eye`, sin lector).
+
+**`.botMorphTo` por fin tiene observador (hallazgo):** los 6 posts existentes (1 al entrar el arrastre, 0 al salir/soltar/adjuntar) ESPEJAN `state.fileDragOver` en cada sitio — la notificación no lleva información distinta. Aun así se cablea como pide la sesión: `BotCanvasView` gana `morphTo` (`@State`, con `withAnimation` 0,25 s desde el `CGFloat` del `object`) y el morph es `max(fileDragOver ? 1 : 0, morphTo)` (1 si cualquiera lo pide).
+
+**`.triggerEmote` por fin tiene observador en la isla (hallazgo):** nadie leía la notificación — todos los posts (feliz al terminar, sorprendida al alertar, orgullosa al investigar, enamorada al hover/arrastrar, molesto al silenciar…) se perdían. `BotCanvasView` gana `liveEmote`/`liveEmoteSince` (`@State`) por `.onReceive`; se muestra el vivo si llegó hace ≤ 1,8 s (`shownEmote`/`shownEmoteSince`), si no el de prueba. El toque despeja el vivo (una línea en `cycleDemoEmote`: sin ella, un `love` de hover taparía el ciclo hasta 1,8 s después). El ciclo de toque no cambia (mismo orden). Todos los que postean son @MainActor, así que el observador llega en el hilo principal.
+
+**Bostezo y molesto:** `onChange(of: state.effectiveState)` en `BotCanvasView` (solo dispara al cambiar): `.sleeping` → post `.triggerEmote(.yawn)`, `.error` → `.triggerEmote(.annoyed)`. Alcance real: `.error` SÍ llega (p. ej. `ClaudeService.showError` pone `stateOverride = .error`); `.sleeping` NO lo pone nada en la isla hoy (ni `stateOverride` ni `focusTask.state` llegan a `.sleeping`; solo el flotante y el Flow Hub lo usan) — el bostezo queda cableado pero sin disparador vivo hasta que algo lleve a la isla a dormir.
+
+**Enamorada:** disparador elegido: la palabra «gracias» en el mensaje de JC en el chat (`sendMessage`, `IslandViewContent`): por palabras (`components(separatedBy: .letters.inverted)`), no por subcadena — «desgracias» no dispara. Justificación: es un momento humano real (JC agradece y la nube reacciona), no hace falta gesto nuevo; el long-press se descartó (el toque ya cicla los emotes y un gesto oculto no se descubre). El hover de 1,9 s y el arrastre de la nube ya posteaban `love` y reviven con el mismo cable.
+
+**Orgullosa:** NO se tocó. `ClaudeService.swift:1139` (`handleResult`, al mostrar un resultado de investigación: `state.view = .result` + post `.triggerEmote(.proud)`) ya dispara proud en vivo; con el cable de `.triggerEmote` llega a la nube sin más cambios.
+
+**Archivos (3 tocados + docs):**
+- `App/BotCanvasView.swift`: `liveEmote`/`liveEmoteSince` + `morphTo` (`@State`), `shownEmote`/`shownEmoteSince`, observadores `.triggerEmote` y `.botMorphTo`, `onChange` de `effectiveState` (yawn/annoyed), morph compuesto, una línea en `cycleDemoEmote` (despeja el vivo).
+- `App/IslandViewContent.swift`: «gracias» en `sendMessage` → `.triggerEmote(.love)`.
+- `App/UploadCanvasView.swift`: overlay `SmokeCloudView` con el morph del motor; fuera `drawMochi`/`drawEyeShape`/`usBodyPath` (120 + 20 líneas); el resto del canvas intacto (archivo, barra, elegir, `f.mouthRect`).
+
+**Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en los 3 archivos Swift; grep: 0 referencias a `drawMochi`/`drawEyeShape`/`usBodyPath` fuera de comentarios y de otros archivos (`FlowHubRoom`, `GreetingCanvasView`, `BotEngine` tienen los suyos); `SmokeCloudView` llamado con los labels en el orden de la declaración (`size`, `compact`, `state`, `morph`); `.triggerEmote` y `.botMorphTo` con observador solo en `BotCanvasView`; «gracias» solo en `sendMessage`; `BotState` es enum sin asociados (Equatable para `onChange`); todos los que postean `.triggerEmote`/`.botMorphTo` son @MainActor. Sin tests nuevos (no se añadió función pura a `SmokeCharacter`); el shift −0,20·d se verificó con Python. No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).** Reinstalar con el ciclo de siempre.
+1. Morph de subida clásica: arrastrar un archivo sobre la isla (ruta clásica, fuera del chat JESLY) → la nube blanca se transforma en buzón siguiendo el cursor; al soltar, el archivo entra por la ranura, la nube se hace bola y viaja por la barra, y vuelve a buzón en «¿Qué quieres hacer?»; al elegir, vuelve el chat con la nube normal.
+2. «gracias» en el chat → enamorada (rubor + ojos felices + sonrisa) 1,8 s.
+3. Investigación con la lupa → al mostrar resultados, orgullosa (rubor + sonrisa + inclinación).
+4. Error → molesto: forzar un error (p. ej. pedir algo con la API caída) → ojos de línea + boca plana 1,8 s.
+5. Hover 1,9 s sobre la nube expandida → enamorada (el hover-love revive).
+6. Bostezo: NO verificable hoy — nada lleva a la isla a dormir; queda cableado para cuando algo lo haga.
+7. Regresión: toque de prueba cicla los 6 emotes; baile con música; estados; arrastre sobre el chat JESLY sigue con morph (marco punteado); la subida clásica ya no muestra el Mochi gris.
