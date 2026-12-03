@@ -57,6 +57,14 @@ public struct SmokeMorphFrame: Sendable {
     public let slotOpacity: Double
 }
 
+/// Una burbuja de pensamiento (sesión 19): desplazamiento en unidades
+/// de `baseRadius` (Y negativa = sube), radio y opacidad.
+public struct SmokeThoughtDot: Sendable {
+    public let offset: CGVector
+    public let radius: Double
+    public let opacity: Double
+}
+
 public enum SmokeCharacter {
     /// Escala de la respiración en el instante `time` (segundos).
     /// Periodo 3 s, amplitud ±3%: despacio, como Coucou en espera.
@@ -152,13 +160,15 @@ public enum SmokeCharacter {
     /// Dirección de la mirada, en unidades normalizadas (-1...1):
     /// pensando mira arriba; buscando escanea de lado a lado
     /// (como `BotEngine` con `cfg.scans`); si no, cero.
+    /// Sesión 19: al buscar, la mirada salta (`searchLookX`) en vez
+    /// de deslizarse.
     public static func lookOffset(
         thinking: Bool,
         scanning: Bool,
         at time: TimeInterval
     ) -> CGVector {
         if thinking { return CGVector(dx: 0.35, dy: -0.55) }
-        if scanning { return CGVector(dx: 0.6 * sin(time * 2.6), dy: -0.06) }
+        if scanning { return CGVector(dx: searchLookX(at: time), dy: -0.06) }
         return .zero
     }
 
@@ -204,8 +214,10 @@ public enum SmokeCharacter {
     }
 
     /// Aplastar y estirar al saltar: con `hopHeight` 10 pt, x 0,875 / y 1,167.
-    public static func squashScale(hopHeight: Double) -> (x: Double, y: Double) {
-        (x: max(0.85, 1.0 - hopHeight / 80.0), y: min(1.2, 1.0 + hopHeight / 60.0))
+    /// Sesión 19: `factor` 1,5 (el modelo aprobado amplifica todo hop).
+    public static func squashScale(hopHeight: Double, factor: Double = 1.0) -> (x: Double, y: Double) {
+        let h = hopHeight * factor
+        return (x: max(0.85, 1.0 - h / 80.0), y: min(1.2, 1.0 + h / 60.0))
     }
 
     /// ¿Sigue activo un emote que empezó hace `elapsed` segundos?
@@ -260,6 +272,69 @@ public enum SmokeCharacter {
     /// Opacidad de un punto de la insignia de trabajo (3 puntos que laten).
     public static func badgeDotOpacity(index: Int, time: TimeInterval) -> Double {
         0.35 + 0.65 * (0.5 - 0.5 * cos(2.0 * .pi * (time * 1.5 + Double(index) * 0.33)))
+    }
+
+    // MARK: - Sesión 19: modelo aprobado (Propuesta)
+    //
+    // El modelo interactivo aprobado por JC (variante Propuesta) es
+    // ahora el comportamiento real: la variante Actual se reemplaza,
+    // no hay toggle en la app.
+
+    /// Pulso del halo: factor que multiplica su opacidad base.
+    /// Trabajando: 0,75 ± 0,25 con periodo 0,9 s; pensando: 0,8 ± 0,2
+    /// con periodo 2,4 s.
+    public static func haloPulse(at time: TimeInterval, period: Double, base: Double = 0.75, amplitude: Double = 0.25) -> Double {
+        guard period > 0 else { return base }
+        return base + amplitude * sin(2.0 * .pi * time / period)
+    }
+
+    /// Burbuja de pensamiento `index` (0, 1, 2) en el instante `time`:
+    /// sube en bucle (ciclo de 2 s) y se desvanece.
+    public static func thoughtDot(index: Int, at time: TimeInterval) -> SmokeThoughtDot {
+        let cycle = (time * 0.5 + Double(index) / 3.0).truncatingRemainder(dividingBy: 1.0)
+        return SmokeThoughtDot(
+            offset: CGVector(dx: 0.35 + Double(index) * 0.12, dy: -(1.15 + cycle * 0.55)),
+            radius: 0.05 + 0.05 * cycle,
+            opacity: (1.0 - cycle) * 0.9
+        )
+    }
+
+    /// Balanceo de toda la nube al buscar, en unidades de `baseRadius`:
+    /// ±0,20 a 2,6 rad/s, siguiendo la mirada.
+    public static func searchSway(at time: TimeInterval) -> Double {
+        0.20 * sin(time * 2.6)
+    }
+
+    /// Inclinación al buscar: ±0,12 a 2,6 rad/s, con el balanceo.
+    public static func searchTilt(at time: TimeInterval) -> Double {
+        0.12 * sin(time * 2.6)
+    }
+
+    /// Mirada al buscar: salta de lado a lado en vez de deslizarse —
+    /// se queda en cada extremo y cruza rápido por el centro.
+    public static func searchLookX(at time: TimeInterval) -> Double {
+        let s = sin(time * 2.6)
+        if s > 0.5 { return 0.6 }
+        if s < -0.5 { return -0.6 }
+        return s * 1.2
+    }
+
+    /// Inclinación curiosa (pregunta, sesión 19): 0,25 de base con
+    /// balanceo ±0,08 a 1,5 rad/s; sustituye la inclinación fija 0,17
+    /// (0,17 × 1,5 ≈ 0,25).
+    public static func questionTilt(at time: TimeInterval) -> Double {
+        0.25 + 0.08 * sin(time * 1.5)
+    }
+
+    /// Ángulo del radar al buscar (sesión 19): gira a 1,2 rad/s.
+    public static func radarSweepAngle(at time: TimeInterval) -> Double {
+        time * 1.2
+    }
+
+    /// Cuánto baja un punto de la insignia de trabajo (sesión 19):
+    /// rebote de 4 pt, escalonado 0,3 s por punto.
+    public static func dotBob(at time: TimeInterval, index: Int, amplitude: Double = 4.0) -> Double {
+        bounceHeight(at: time + Double(index) * 0.3, amplitude: amplitude)
     }
 
     private static func particleFrameAt(

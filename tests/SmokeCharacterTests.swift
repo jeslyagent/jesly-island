@@ -24,6 +24,13 @@ enum SmokeCharacterTests {
         testAmbientParticle()
         testSweat()
         testBadgeDots()
+        testHaloPulse()
+        testThoughtDot()
+        testSearch()
+        testQuestionTilt()
+        testRadar()
+        testDotBob()
+        testSquashFactor()
         print("SmokeCharacter: all cases passed")
     }
 
@@ -231,5 +238,89 @@ enum SmokeCharacterTests {
             let value = SmokeCharacter.badgeDotOpacity(index: index, time: 1.23)
             precondition(value >= 0.35 && value <= 1.0, "dot opacity in range")
         }
+    }
+
+    // MARK: - Sesión 19: halo que respira
+
+    static func testHaloPulse() {
+        check(SmokeCharacter.haloPulse(at: 0, period: 0.9), 0.75, "working halo dim at 0")
+        check(SmokeCharacter.haloPulse(at: 0.225, period: 0.9), 1.0, "working halo full at quarter period")
+        check(SmokeCharacter.haloPulse(at: 0.45, period: 0.9), 0.75, "working halo back at half period")
+        check(SmokeCharacter.haloPulse(at: 0, period: 2.4, base: 0.8, amplitude: 0.2), 0.8, "thinking halo dim at 0")
+        check(SmokeCharacter.haloPulse(at: 0.6, period: 2.4, base: 0.8, amplitude: 0.2), 1.0, "thinking halo full at quarter period")
+    }
+
+    // MARK: - Sesión 19: burbujas de pensamiento
+
+    static func testThoughtDot() {
+        let first = SmokeCharacter.thoughtDot(index: 0, at: 0)
+        check(Double(first.offset.dx), 0.35, "first thought dot x")
+        check(Double(first.offset.dy), -1.15, "first thought dot y")
+        check(first.radius, 0.05, "first thought dot small")
+        check(first.opacity, 0.9, "first thought dot opaque")
+        let second = SmokeCharacter.thoughtDot(index: 1, at: 0)
+        check(Double(second.offset.dx), 0.47, "second thought dot x")
+        check(Double(second.offset.dy), -1.3333, "second thought dot y")
+        check(second.radius, 0.0667, "second thought dot bigger")
+        check(second.opacity, 0.6, "second thought dot fading")
+        let third = SmokeCharacter.thoughtDot(index: 2, at: 0)
+        check(Double(third.offset.dx), 0.59, "third thought dot x")
+        check(third.opacity, 0.3, "third thought dot faintest")
+        let looped = SmokeCharacter.thoughtDot(index: 0, at: 2.0)
+        check(Double(looped.offset.dy), -1.15, "thought dot loops every 2s")
+    }
+
+    // MARK: - Sesión 19: buscando
+
+    static func testSearch() {
+        check(SmokeCharacter.searchSway(at: 0), 0, "sway starts centered")
+        check(SmokeCharacter.searchSway(at: Double.pi / 5.2), 0.2, "sway peak is 0.2 baseRadius")
+        check(SmokeCharacter.searchSway(at: Double.pi / 2.6), 0, "sway back after half cycle")
+        check(SmokeCharacter.searchTilt(at: Double.pi / 5.2), 0.12, "search tilt peak")
+        check(SmokeCharacter.searchLookX(at: 0), 0, "search look starts centered")
+        check(SmokeCharacter.searchLookX(at: Double.pi / 5.2), 0.6, "search look holds right")
+        check(SmokeCharacter.searchLookX(at: 3 * Double.pi / 5.2), -0.6, "search look holds left")
+        check(SmokeCharacter.searchLookX(at: 0.1), 0.3085, "search look crosses center fast")
+        let scanning = SmokeCharacter.lookOffset(thinking: false, scanning: true, at: Double.pi / 5.2)
+        check(Double(scanning.dx), 0.6, "lookOffset scans with stepped look")
+    }
+
+    // MARK: - Sesión 19: pregunta
+
+    static func testQuestionTilt() {
+        check(SmokeCharacter.questionTilt(at: 0), 0.25, "question tilt starts at 0.25")
+        check(SmokeCharacter.questionTilt(at: Double.pi / 3), 0.33, "question tilt peaks at 0.33")
+        check(SmokeCharacter.questionTilt(at: Double.pi), 0.17, "question tilt bottoms at the old 0.17")
+    }
+
+    // MARK: - Sesión 19: radar
+
+    static func testRadar() {
+        check(SmokeCharacter.radarSweepAngle(at: 0), 0, "radar starts at 0")
+        check(SmokeCharacter.radarSweepAngle(at: 1), 1.2, "radar turns 1.2 rad/s")
+        check(SmokeCharacter.radarSweepAngle(at: 5), 6.0, "radar keeps turning")
+    }
+
+    // MARK: - Sesión 19: puntos de la insignia que saltan
+
+    static func testDotBob() {
+        check(SmokeCharacter.dotBob(at: 0, index: 0), 0, "dot starts on the ground")
+        check(SmokeCharacter.dotBob(at: 0.45, index: 0), 4.0, "dot peak is 4pt")
+        check(SmokeCharacter.dotBob(at: 0.15, index: 1), 4.0, "second dot peaks 0.3s later")
+        check(SmokeCharacter.dotBob(at: 0.6, index: 1), 0, "second dot back at 0.6s")
+    }
+
+    // MARK: - Sesión 19: aplastar con factor
+
+    static func testSquashFactor() {
+        let base = SmokeCharacter.squashScale(hopHeight: 6)
+        check(base.x, 0.925, "no factor squashes x")
+        check(base.y, 1.1, "no factor stretches y")
+        let boosted = SmokeCharacter.squashScale(hopHeight: 6, factor: 1.5)
+        check(boosted.x, 0.8875, "factor 1.5 squashes x more")
+        check(boosted.y, 1.15, "factor 1.5 stretches y more")
+        let clamped = SmokeCharacter.squashScale(hopHeight: 10, factor: 1.5)
+        check(clamped.x, 0.85, "squash x clamps at 0.85")
+        check(clamped.y, 1.2, "squash y clamps at 1.2")
     }
 }

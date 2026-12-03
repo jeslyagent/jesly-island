@@ -118,11 +118,15 @@ public struct SmokeCloudView: View {
         let squashY: Double
         let danceRotation: Double
         let particles: [(SmokeParticleKind, SmokeParticleFrame)]
+        /// Burbujas de pensamiento (sesión 19): vacías si no piensa.
+        let thoughtDots: [SmokeThoughtDot]
+        /// Ángulo del radar (sesión 19): nil si no busca.
+        let radarAngle: Double?
         let now: TimeInterval
     }
 
     private enum SmokeBadge {
-        case none, dots, bang
+        case none, dots, bang, question
     }
 
     private struct CloudStyle {
@@ -169,8 +173,12 @@ public struct SmokeCloudView: View {
             style.badge = .bang
             style.bounce = true
         case .question:
+            // Sesión 19: ojos abiertos cuando no hay emote activo y
+            // signo "?" flotando (insignia `.question`).
+            if emote == nil { style.eye = .wide }
             style.haloRed = 0.133; style.haloGreen = 0.827; style.haloBlue = 0.933; style.haloOpacity = 0.30
             style.tilt = 0.17
+            style.badge = .question
         case .error:
             style.eye = .flat
             style.haloRed = 0.957; style.haloGreen = 0.314; style.haloBlue = 0.369; style.haloOpacity = 0.35
@@ -246,17 +254,31 @@ public struct SmokeCloudView: View {
             pupil = SmokeCharacter.pupilOffset(cursor: cursor, size: size)
         }
         let dance = isDancing ? SmokeCharacter.danceFrame(at: now) : SmokeDanceFrame(dx: 0, dy: 0, rotation: 0)
-        let hop = SmokeCharacter.joyHopHeight(
+        // Sesión 19 (modelo aprobado): todo hop × 1,6; trabajando
+        // rebota rítmico con bounce de 4 pt.
+        let hop = (SmokeCharacter.joyHopHeight(
             elapsed: joySince.map { Date().timeIntervalSince($0) } ?? -1
         ) + (style.bounce ? SmokeCharacter.bounceHeight(at: now) : 0)
+            + (state == .working ? SmokeCharacter.bounceHeight(at: now, amplitude: 4.0) : 0)) * 1.6
         let shake = style.shake ? SmokeCharacter.shakeOffset(at: now) : 0
         let spin = style.spinTurns > 0
             ? SmokeCharacter.spinAngle(elapsed: stateElapsed, turns: style.spinTurns, duration: style.spinDuration)
             : 0
-        let tilt = style.tilt + (state == .dizzy ? 0.10 * sin(now * 9.0) : 0)
-        let squash = SmokeCharacter.squashScale(hopHeight: hop)
+        // Sesión 19: la inclinación de un estado se multiplica por 1,5;
+        // pregunta tiene su propio balanceo curioso; pensando se reclina
+        // y buscando se inclina con el balanceo.
+        var tilt = style.tilt + (state == .dizzy ? 0.10 * sin(now * 9.0) : 0)
+        if state == .question {
+            tilt = SmokeCharacter.questionTilt(at: now)
+        } else if style.tilt != 0 {
+            tilt = style.tilt * 1.5
+        }
+        if state == .thinking { tilt += -0.10 }
+        if state == .searching { tilt += SmokeCharacter.searchTilt(at: now) }
+        let squash = SmokeCharacter.squashScale(hopHeight: hop, factor: 1.5)
         let center = CGPoint(
-            x: size.width / 2 + CGFloat(shake) + CGFloat(dance.dx) * baseRadius,
+            x: size.width / 2 + CGFloat(shake) + CGFloat(dance.dx) * baseRadius
+                + (state == .searching ? CGFloat(SmokeCharacter.searchSway(at: now)) * baseRadius : 0),
             y: size.height / 2 - CGFloat(hop) + CGFloat(dance.dy) * baseRadius
         )
         let leftEye: SmokeEyeShape = style.eye == .wink ? .pill : style.eye
@@ -305,18 +327,30 @@ public struct SmokeCloudView: View {
             particles.append((.sweat, f))
         }
 
+        // Sesión 19: el halo respira — trabajando 0,75 ± 0,25 cada
+        // 0,9 s; pensando 0,8 ± 0,2 cada 2,4 s.
+        var haloOpacity = style.haloOpacity
+        if state == .working {
+            haloOpacity *= SmokeCharacter.haloPulse(at: now, period: 0.9)
+        } else if state == .thinking {
+            haloOpacity *= SmokeCharacter.haloPulse(at: now, period: 2.4, base: 0.8, amplitude: 0.2)
+        }
+
         return SmokeFrame(
             center: center, baseRadius: baseRadius,
             leftEye: leftEye, rightEye: rightEye,
             leftOpen: leftOpen, rightOpen: rightOpen,
             pupil: pupil, mouth: style.mouth, blush: style.blush,
             haloRed: style.haloRed, haloGreen: style.haloGreen,
-            haloBlue: style.haloBlue, haloOpacity: style.haloOpacity,
+            haloBlue: style.haloBlue, haloOpacity: haloOpacity,
             badge: style.badge, morph: SmokeCharacter.morphFrame(morph: morph),
             spin: spin, tilt: tilt,
             squashX: squash.x, squashY: squash.y,
             danceRotation: dance.rotation,
-            particles: particles, now: now
+            particles: particles,
+            thoughtDots: state == .thinking ? (0..<3).map { SmokeCharacter.thoughtDot(index: $0, at: now) } : [],
+            radarAngle: state == .searching ? SmokeCharacter.radarSweepAngle(at: now) : nil,
+            now: now
         )
     }
 
@@ -347,6 +381,8 @@ public struct SmokeCloudView: View {
         drawCloudBody(in: &context, frame: frame)
         context.concatenate(transform.inverted())
         drawBadge(in: &context, frame: frame)
+        drawRadar(in: &context, frame: frame)
+        drawThoughtDots(in: &context, frame: frame)
         drawParticles(in: &context, frame: frame)
     }
 
@@ -576,7 +612,9 @@ public struct SmokeCloudView: View {
             for index in 0..<3 {
                 let opacity = SmokeCharacter.badgeDotOpacity(index: index, time: frame.now)
                 let x = center.x + CGFloat(index - 1) * baseRadius * 0.18
-                let y = center.y - baseRadius * 1.02
+                // Sesión 19: los puntos saltan con rebote de 4 pt,
+                // escalonados 0,3 s.
+                let y = center.y - baseRadius * 1.02 - CGFloat(SmokeCharacter.dotBob(at: frame.now, index: index))
                 let r = baseRadius * 0.055
                 let path = Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
                 context.fill(path, with: .color(color.opacity(opacity)))
@@ -586,6 +624,47 @@ public struct SmokeCloudView: View {
                 Text("!").font(.system(size: baseRadius * 0.6, weight: .bold)).foregroundColor(color),
                 at: CGPoint(x: center.x + baseRadius * 0.95, y: center.y - baseRadius * 0.95)
             )
+        case .question:
+            // Sesión 19: "?" flotando sobre la nube, sube y baja y late.
+            let qy = center.y - baseRadius * 1.15 + sin(frame.now * 2) * baseRadius * 0.05
+            let opacity = 0.7 + 0.3 * sin(frame.now * 2)
+            context.draw(
+                Text("?").font(.system(size: baseRadius * 0.7, weight: .bold)).foregroundColor(color.opacity(opacity)),
+                at: CGPoint(x: center.x, y: qy)
+            )
+        }
+    }
+
+    /// Radar al buscar (sesión 19): arco índigo girando alrededor
+    /// de la nube, con una estela tenue detrás.
+    private func drawRadar(in context: inout GraphicsContext, frame: SmokeFrame) {
+        guard let angle = frame.radarAngle else { return }
+        let center = frame.center
+        let baseRadius = frame.baseRadius
+        let radius = baseRadius * 1.55
+        let indigo = Color(red: 0.388, green: 0.396, blue: 0.949)
+        let lineWidth = max(2, baseRadius * 0.06)
+        var sweep = Path()
+        sweep.addArc(center: center, radius: radius, startAngle: Angle(radians: angle), endAngle: Angle(radians: angle + 0.9), clockwise: false)
+        context.stroke(sweep, with: .color(indigo.opacity(0.55)), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+        var trail = Path()
+        trail.addArc(center: center, radius: radius, startAngle: Angle(radians: angle - 0.5), endAngle: Angle(radians: angle + 0.1), clockwise: false)
+        context.stroke(trail, with: .color(indigo.opacity(0.25)), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+    }
+
+    /// Burbujas de pensamiento (sesión 19): tres puntos blancos que
+    /// suben en bucle sobre la nube al pensar.
+    private func drawThoughtDots(in context: inout GraphicsContext, frame: SmokeFrame) {
+        let center = frame.center
+        let baseRadius = frame.baseRadius
+        for dot in frame.thoughtDots {
+            let pos = CGPoint(
+                x: center.x + dot.offset.dx * baseRadius,
+                y: center.y + dot.offset.dy * baseRadius
+            )
+            let r = CGFloat(dot.radius) * baseRadius
+            let path = Path(ellipseIn: CGRect(x: pos.x - r, y: pos.y - r, width: r * 2, height: r * 2))
+            context.fill(path, with: .color(Color.white.opacity(dot.opacity)))
         }
     }
 

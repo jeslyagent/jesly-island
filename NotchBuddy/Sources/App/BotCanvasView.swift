@@ -20,6 +20,20 @@ struct BotCanvasView: View {
     @State private var demoEmote: BotEmote? = nil
     @State private var demoEmoteSince: Date = Date()
 
+    #if !APPSTORE
+    @ObservedObject private var spotify = SpotifyController.shared
+    @ObservedObject private var nowPlaying = NowPlayingController.shared
+
+    /// ¿Suena música en algún lado? (sesión 19) Apple Music, Spotify o
+    /// el Now Playing del sistema (Safari/YouTube, Chrome…): la misma
+    /// fuente combinada que hace bailar a las minis.
+    private var isDancing: Bool {
+        state.musicPlaying || spotify.isPlaying || nowPlaying.isPlaying
+    }
+    #else
+    private var isDancing: Bool { false }
+    #endif
+
     var body: some View {
         // Oculta en el notch: BotPlacement ya la pone a opacidad 0, así
         // que no animar nada aquí (antes el TimelineView corría a 60 fps
@@ -41,6 +55,7 @@ struct BotCanvasView: View {
                     state: state.effectiveState,
                     emote: demoEmote,
                     emoteSince: demoEmoteSince,
+                    isDancing: isDancing,
                     morph: state.fileDragOver ? 1 : 0
                 )
                 .onTapGesture {

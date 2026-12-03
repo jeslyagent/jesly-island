@@ -9,6 +9,9 @@ struct SpotifyPill: View {
     @Binding var swapping: Bool
     let onTap: () -> Void
     @ObservedObject private var controller = SpotifyController.shared
+    // Sesión 19: también baila con el Now Playing del sistema
+    // (Safari/YouTube, Chrome…), no solo con Spotify.
+    @ObservedObject private var nowPlaying = NowPlayingController.shared
     @State private var isHovered = false
 
     private var showControls: Bool { isHovered && controller.track != nil }
@@ -31,7 +34,7 @@ struct SpotifyPill: View {
 
             // Mini Mochi at leading edge
             HStack(spacing: 0) {
-                MiniBotCanvasView(task: task, isDancing: controller.isPlaying)
+                MiniBotCanvasView(task: task, isDancing: controller.isPlaying || nowPlaying.isPlaying)
                     .frame(width: 22 / 0.6, height: 22 / 0.6)
                     .frame(width: 22, height: 22, alignment: .center)
                     .padding(.leading, 8)

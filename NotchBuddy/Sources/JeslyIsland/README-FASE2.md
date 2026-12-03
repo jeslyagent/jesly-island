@@ -3379,3 +3379,36 @@ Reporte JC: el demonio responde por voz pero el punto del chip se queda rojo. Ca
 4. Morph: arrastrar un archivo sobre el chat de JESLY (sin soltar) → la nube se achata y aparece la ranura de buzón; al sacar el archivo, vuelve. Soltar el archivo → el chat lo toma como adjunto (Plan B, sin cambio).
 5. Dormida: dejar la isla quieta sin agente activo → ojos cerrados + Z subiendo + respiración lenta. Flotante: instalarlo en el escritorio, esperar a que un agente termine → sonrisa + chispas; que salte una aprobación → sorprendida (el panel se retrae como hoy).
 6. Regresión: sesiones 11–17 (una pill JESLY, principal cualquiera, Jesly Code, en vuelo, general persiste, punto rojo/verde, menú de agentes) igual que antes; CPU en reposo sin cambios (30 fps plegada, 60 abierta, 0 oculta).
+
+## §50 — Sesión 19: aplicar el modelo aprobado de animaciones (2026-12-03)
+
+**Qué pidió JC:** primero modelar en videos cómo se verían las animaciones y luego aplicarlas. El modelo interactivo (variante Propuesta, nube real con la misma matemática) se aprobó: la variante Actual se REEMPLAZA, no hay toggle en la app. JC pidió además que Trabajando, Pensando y Buscando fueran mucho más notorios, y luego que Pregunta y Buscando mejoraran aún más.
+
+**Qué cambió por estado (todo en la Propuesta; `SmokeCharacter` gana las funciones puras, `SmokeCloudView` solo dibuja):**
+- General: todo hop (saltito de alegría + rebote) × 1,6; el squash usa factor 1,5 (`squashScale(hopHeight:factor:)` con default 1,0); la inclinación de un estado × 1,5 cuando no es cero (emote: orgullosa −0,14 → −0,21; guiño 0,12 → 0,18; escuchando −0,07 → −0,105).
+- Trabajando: rebote rítmico constante (`bounceHeight(at:amplitude: 4.0)`, periodo 0,9 s, sumado al hop antes del × 1,6); el halo respira (`haloPulse`, 0,75 ± 0,25 cada 0,9 s); cada punto de la insignia baja con su propio rebote (`dotBob`, 4 pt, escalonado 0,3 s).
+- Pensando: inclinación −0,10 (se reclina); el halo respira lento (`haloPulse`, 0,8 ± 0,2 cada 2,4 s); 3 burbujas de pensamiento blancas que suben en bucle de 2 s (`thoughtDot`, `SmokeThoughtDot`).
+- Buscando: la nube entera se balancea (`searchSway`, ±0,20·baseRadius a 2,6 rad/s) y se inclina con el balanceo (`searchTilt`, ±0,12); la mirada salta de lado a lado en vez de deslizarse (`searchLookX`, se queda en cada extremo; `lookOffset` delega en ella al escanear); radar índigo girando a 1,2 rad/s (`radarSweepAngle`, radio 1,55·baseRadius, arco 0,9 rad alfa 0,55 + estela tenue alfa 0,25, extremos redondos).
+- Pregunta: ojos anchos cuando no hay emote activo (en `cloudStyle`, la insignia nueva `.question`); inclinación curiosa (`questionTilt`, 0,25 + 0,08·sin(1,5·t), sustituye la fija 0,17); signo "?" flotando sobre la nube (cian, 0,7·baseRadius, negrita, sube y baja ±0,05·baseRadius y late 0,7 + 0,3·sin(2·t)).
+
+**Baile (la nube grande también baila):** `BotCanvasView` pasa `isDancing` a la nube grande con la fuente combinada `state.musicPlaying || SpotifyController.shared.isPlaying || NowPlayingController.shared.isPlaying` (misma fuente que las minis; en APPSTORE, `false`). Las minis suman el Now Playing a su fuente: MusicPill `musicPlaying || nowPlaying.isPlaying`, SpotifyPill `controller.isPlaying || nowPlaying.isPlaying`.
+
+**Baile con YouTube (nuevo `App/NowPlayingController.swift`):** el Now Playing del sistema vía el framework privado MediaRemote, cargado por `dlopen` (sin enlazarlo en el proyecto) con todos los nil-checks: si el framework no carga, si falta un símbolo (`MRMediaRemoteGetNowPlayingInfo`, `MRMediaRemoteRegisterForNowPlayingNotifications`) o si no hay nada sonando, `isPlaying` es `false` y nada cambia — nunca un crash. Publica `isPlaying` (`@Published`, `@MainActor`, singleton, `#if !APPSTORE` como los otros controladores de música). Se entera por `MRMediaRemoteGetNowPlayingInfo` (tasa > 0 = suena; la tasa se extrae como `NSNumber` antes de saltar a @MainActor) + notificación Darwin `kMRMediaRemoteNowPlayingInfoDidChangeNotification` + sondeo cada 5 s por si una app no avisa. No toca `MusicController.trackTitle`: la voz sigue leyendo solo Apple Music. El flotante (`DesktopMochi`) no recibe `isDancing` (fuera de alcance; sus parámetros siguen con default).
+
+**Archivos (6 tocados + 1 nuevo + tests + docs):**
+- `JeslyIsland/Character/SmokeCharacter.swift`: `SmokeThoughtDot` + `haloPulse`, `thoughtDot`, `searchSway`, `searchTilt`, `searchLookX`, `questionTilt`, `radarSweepAngle`, `dotBob`; `squashScale` gana `factor` (default 1,0); `lookOffset` al escanear usa `searchLookX`.
+- `JeslyIsland/Character/SmokeCloudView.swift`: `SmokeFrame` gana `thoughtDots` + `radarAngle`; insignia `.question`; `cloudStyle` pregunta con ojos anchos + insignia; `makeFrame` con hop × 1,6, bounce de trabajo, tilt × 1,5 / `questionTilt` / −0,10 / `searchTilt`, squash factor 1,5, balanceo en el centro, halo que respira; dibujo de radar y burbujas (`drawRadar`, `drawThoughtDots`), puntos que saltan y "?" en `drawBadge`. `state`/`emote`/`init` siguen internos (fix de build sesión 18).
+- `App/NowPlayingController.swift` (nuevo): controlador del Now Playing del sistema (ver arriba).
+- `App/BotCanvasView.swift`: la nube grande recibe `isDancing` (fuente combinada, con `#else false` para APPSTORE).
+- `App/IslandViewContent.swift`: la mini de Música baila también con el Now Playing.
+- `App/SpotifyViews.swift`: la mini de Spotify baila también con el Now Playing.
+- `tests/SmokeCharacterTests.swift`: 8 grupos nuevos (`testHaloPulse`, `testThoughtDot`, `testSearch`, `testQuestionTilt`, `testRadar`, `testDotBob`, `testSquashFactor` + un caso de `lookOffset` con la mirada que salta); valores verificados con Python.
+
+**Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en los 7 archivos Swift tocados; grep: los 4 llamadores de `SmokeCloudView` siguen válidos y el de la isla pasa `isDancing` en el orden de la declaración; `public` en `SmokeCloudView` solo expone tipos públicos (`state`/`emote`/`init` internos); ningún identificador nuevo colisiona. El script de tests NO corre en esta VM (no hay toolchain Swift); corre en la Mac con `bash scripts/test-smoke-character.sh`. No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).** Reinstalar con el ciclo de siempre.
+1. Estados más notorios: mandar un mensaje → pensando: nube reclinada, burbujas subiendo, halo violeta que respira; trabajando: rebote rítmico, halo azul que respira, 3 puntos que saltan; pedir una búsqueda → nube que se balancea entera, mirada que salta, radar índigo girando; pedir una pregunta → "?" flotando, balanceo curioso, ojos abiertos.
+2. Baile en la nube grande: poner música (Apple Music o Spotify) → la nube de la isla baila a 112 BPM; al pausar, se queda quieta. Las minis igual que antes.
+3. Baile con YouTube: poner un video en Safari (YouTube) → la nube grande Y las minis bailan; al pausar el video, se quedan quietas. Si no bailan, es que MediaRemote no entrega el estado en esa versión de macOS (el controlador no rompe nada: solo queda en `false`).
+4. Tests en la Mac: `bash scripts/test-smoke-character.sh` (debe decir `SmokeCharacter: all cases passed`).
+5. Regresión: sesiones 11–18 igual que antes; CPU en reposo sin cambios.

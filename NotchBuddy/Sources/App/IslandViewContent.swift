@@ -4619,8 +4619,11 @@ struct MusicPill: View {
     @Binding var swapping: Bool
     let onTap: () -> Void
     @State private var isHovered = false
+    @ObservedObject private var nowPlaying = NowPlayingController.shared
 
-    private var isPlaying: Bool { AppState.shared.musicPlaying }
+    // Sesión 19: también baila con el Now Playing del sistema
+    // (Safari/YouTube, Chrome…), no solo con Apple Music.
+    private var isPlaying: Bool { AppState.shared.musicPlaying || nowPlaying.isPlaying }
     private var showControls: Bool { isHovered && MusicController.shared.trackTitle != nil }
 
     var body: some View {
