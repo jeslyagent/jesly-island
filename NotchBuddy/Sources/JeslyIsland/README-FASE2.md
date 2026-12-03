@@ -3444,3 +3444,27 @@ Reporte JC: el demonio responde por voz pero el punto del chip se queda rojo. Ca
 5. Hover 1,9 s sobre la nube expandida → enamorada (el hover-love revive).
 6. Bostezo: NO verificable hoy — nada lleva a la isla a dormir; queda cableado para cuando algo lo haga.
 7. Regresión: toque de prueba cicla los 6 emotes; baile con música; estados; arrastre sobre el chat JESLY sigue con morph (marco punteado); la subida clásica ya no muestra el Mochi gris.
+
+## §52 — Sesión 21: Pausado y borrado de agentes (2026-12-03)
+
+**Qué pidió JC:** cerrar los pendientes de la sesión 10 (toggle Pausado, borrado del agente, historial al reabrir, regresión del chat general).
+
+**Auditoría (sin código nuevo): los tres pendientes YA existían y funcionan de punta a punta — no se tocó ningún archivo Swift.**
+
+**Pausado (existe, en vivo):** en Ajustes → JESLY → Mis agentes cada fila tiene los dos interruptores rápidos: «Mostrar» y «Funciona» (`JeslyCustomAgentsViews.swift`, `agentRow`: el toggle escribe `store.update(draft)` → `agents[idx]` → `didSet` guarda en UserDefaults y `loadIntegrationTasks()` refresca; persiste). El editor de crear/editar trae los mismos dos toggles. El chip lo muestra en vivo: `IslandViewContent.swift:1436` observa el store directamente (`@ObservedObject private var customAgents`) y `:1557` dice «Agente: \<nombre\> · Pausado»; la fila de la pill dice «Pausado» (`:2517-2521`). Con el agente apagado, el chat se bloquea con el aviso y sin llamar a la API (`ClaudeService.swift:473`, `chatJesly`), y el micrófono también (`IslandViewContent.swift:1918`, `jeslyMicTapped` — el ciclo de voz no pasa por `chatJesly`, por eso la guarda va ahí). Tocar la pill de un agente pausado abre igual el chat con el chip en «Pausado» (`openAgentTarget`, `:283-284`). Al reanudar, todo vuelve sin tocar nada más.
+
+**Borrado (existe, con confirmación):** la fila tiene «Borrar» → alerta «Borrar agente» («Se borra la pill y su historial guardado. No se puede deshacer.») → `JeslyCustomAgentsStore.remove` (Store): si era el activo, primero `setActiveCustomAgent(nil)` (su historial visible se guarda y luego se borra con él, vuelve al chat general); borra el agente, su historial (`deleteHistory`) y llama `loadIntegrationTasks()`, que sanea `activeIntegrations`, quita la tarea de la pill y, si era la principal, `mainPillId` cae a `defaultMainPillId` (`integration_claude`, `PillCatalog`). El catálogo fusionado lee UserDefaults en vivo (`PillCatalog.customAgents`), así que la pill desaparece de inmediato. Jesly Code NO se puede borrar: no vive en `store.agents` (se resuelve aparte) y nunca aparece en Mis agentes. Si el foco quedaba en la pill borrada, `focusTask` cae a la primera tarea (`AppState.swift:864-865`); no hay force-unwraps de `focusId`/`focusTask` en el árbol.
+
+**Historial al reabrir (existe):** `AppState` init restaura `activeCustomAgentId` (`AppState.swift:800`); `AppDelegate.setupIsland` llama `JeslyCustomAgentsStore.shared.start()` (`AppDelegate.swift:354`); `restoreActiveAgentHistory()` carga `history(for:)` y limpia el id si el agente ya no existe (borrado = sin activo fantasma). El historial se guarda tras cada intercambio (`saveActiveAgentHistory()`: `ClaudeService.swift:478` y `:824`, `IslandViewContent.swift:1923`, `AppState.appendChatReply:247`), tope 100 mensajes. Al reabrir un agente que no era el activo, `setActiveCustomAgent` carga su historial guardado.
+
+**Regresión del chat general:** no se tocó `setActiveCustomAgent`, el swap de historiales ni la persistencia del general (sesiones 13/14/15). Pausar o borrar no toca el general: solo se vuelve a él al desactivar el agente borrado.
+
+**Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en los archivos auditados (sin cambios); greps: 0 force-unwraps de `focusId`/`focusTask`; `store.remove` + alerta existen; `start()` se llama desde `setupIsland`; `funciona` se lee en chip, fila, chat y voz. No se afirma que compila: solo la Mac lo confirma (pero no hay código nuevo que compilar).
+
+**Verificación en vivo (JC).**
+1. Pausar: en Mis agentes, apaga «Funciona» del Revisor → el chip dice «· Pausado», su pill dice «Pausado», enviar por texto muestra «Este agente está apagado…» sin responder; el micrófono, lo mismo.
+2. Reanudar: enciende «Funciona» → el chip pierde el «· Pausado» y el chat responde.
+3. Borrar: crea un agente de prueba, chatea algo, bórralo (tiene que pedir confirmación) → vuelve al chat general, su pill desaparece y al reabrirlo su historial no vuelve.
+4. Borrar la principal: pon un agente como pill principal, bórralo → la principal vuelve a VS Code (`integration_claude`).
+5. Historial al relanzar: chatea con un agente, cierra la app del todo, reábrela → el agente sigue activo con su historial.
+6. Regresión: el chat general queda intacto al pausar o borrar; Jesly Code no aparece en Mis agentes y no se puede borrar.
