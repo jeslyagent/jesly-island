@@ -47,10 +47,16 @@ enum WakePhrase {
             ["oye", "yesly"],
             ["oye", "leslie"],
             ["oye", "lesly"],
+            ["oye", "lesley"],
+            ["oye", "lesli"],
+            ["oye", "leslee"],
             ["hey", "jesly"],
             ["hey", "jesse"],
             ["hey", "leslie"],
             ["hey", "lesly"],
+            ["hey", "lesley"],
+            ["hey", "lesli"],
+            ["hey", "leslee"],
         ]
 
         // Find LAST occurrence of any pattern
@@ -110,6 +116,9 @@ enum WakePhrase {
             .replacingOccurrences(of: "jesli",   with: "jesly")
             .replacingOccurrences(of: "yesly",   with: "jesly")
             .replacingOccurrences(of: "leslie",  with: "jesly")
+            .replacingOccurrences(of: "lesley",  with: "jesly")
+            .replacingOccurrences(of: "leslee",  with: "jesly")
+            .replacingOccurrences(of: "lesli",   with: "jesly")
             .replacingOccurrences(of: "lesly",   with: "jesly")
             .replacingOccurrences(of: "jess",    with: "jesly")
         return t
