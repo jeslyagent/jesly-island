@@ -5,7 +5,8 @@ import Speech
 
 // MARK: - VoiceEngine
 //
-// Coordinator for the «OK Coucou» voice feature.
+// Coordinator for the «Oye JESLY» voice feature (sesión 25: antes
+// «OK Coucou»).
 //
 // Reliability features:
 // - Backoff: onWakeWindowEnded reopens with WakeWindowBackoff (0.5 → 5 s exp.);
@@ -707,10 +708,11 @@ final class VoiceEngine: ObservableObject {
         switch VoiceSettings.listenLanguage {
         case "fr": candidates = [Locale(identifier: "fr-FR"), Locale(identifier: "fr-CA")]
         case "en": candidates = [Locale(identifier: "en-US"), Locale(identifier: "en-GB"), Locale(identifier: "en-AU")]
+        case "es": candidates = [Locale(identifier: "es-ES"), Locale(identifier: "es-MX")]
         default:   candidates = []
         }
         candidates += MacDictation.automaticLocales()
-        candidates += [Locale(identifier: "en-US"), Locale(identifier: "fr-FR")]
+        candidates += [Locale(identifier: "en-US"), Locale(identifier: "fr-FR"), Locale(identifier: "es-ES")]
         for locale in candidates {
             if let r = SFSpeechRecognizer(locale: locale),
                r.supportsOnDeviceRecognition, r.isAvailable {

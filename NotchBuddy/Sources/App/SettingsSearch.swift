@@ -132,7 +132,7 @@ final class SettingsSearch: ObservableObject {
               ["Stripe", "GitHub", "Vercel", "n8n", "Notion", "Resend", "Cal.com", "WhatsApp", "Spotify", "Crypto",
                "crypto.exchange", "crypto.currency"]),
             // Notch → Voice, Shortcuts
-            e("voice.wake", .voice, "«\u{202F}OK Coucou\u{202F}» — voice wake word", ["Enable voice command", "Request permissions"]),
+            e("voice.wake", .voice, "«\u{202F}Oye JESLY\u{202F}» — voice wake word", ["Enable voice command", "Request permissions"]),
             e("voice.language", .voice, "Language", ["voice.listen-language", "voice.language"]),
             e("voice.tts", .voice, "voice.tts-engine", ["voice.tts-gender", "voice.tts-test"]),
             e("voice.history", .voice, "voice.history-title"),

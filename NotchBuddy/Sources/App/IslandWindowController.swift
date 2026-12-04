@@ -415,7 +415,12 @@ final class IslandWindowController: NSWindowController {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 if transcript.isEmpty {
-                    if VoiceActionRunner.shared.isMailInProgress {
+                    if JeslyVoiceBridge.shared.isConfirming {
+                        // Sesión 25: silencio respondiendo a la confirmación
+                        // de JESLY: cuenta como respuesta no clara (re-pregunta
+                        // o aviso final, mismo tope de 2).
+                        await self.handleJeslyConfirmationSilence()
+                    } else if VoiceActionRunner.shared.isMailInProgress {
                         // Silence during the voice email: "no attachment" → the card opens,
                         // or the mail is cancelled. Say it, like any other answer.
                         let result = await VoiceActionRunner.shared.handleAnswer(
@@ -1700,6 +1705,15 @@ extension IslandWindowController {
         let pills  = PillCatalog.available
         let runner = VoiceActionRunner.shared
 
+        // Sesión 25: respuesta a la confirmación de JESLY («¿Te
+        // entendí bien?») o la repregunta tras un «no»: la maneja
+        // el puente y el turno continúa desde ahí, sin pasar por el
+        // parser ni por ningún cerebro.
+        if JeslyVoiceBridge.shared.isConfirming {
+            await handleJeslyConfirmation(transcript)
+            return
+        }
+
         // Propagate recognition locale so responses are in the spoken language.
         // Answers in the answer language, whatever language I spoke.
         runner.commandLocale = VoiceSettings.answerLocale
@@ -1718,7 +1732,10 @@ extension IslandWindowController {
         // ── Claude as the brain (Settings → Voice, the user's Anthropic key) ───────
         // Every phrase goes to Claude, which acts with Coucou's tools. Only when Claude
         // can't be reached does the phrase parser below take over.
-        if runner.pendingQuestion == nil, ClaudeVoiceBrain.isActive {
+        // Sesión 25: con JESLY como proveedor del chat, Claude no es
+        // el cerebro de voz — el transcript va al parser y, si es
+        // desconocido, al chat JESLY (rama de abajo).
+        if runner.pendingQuestion == nil, AppState.shared.chatProvider != .jesly, ClaudeVoiceBrain.isActive {
             if await handleWithClaude(transcript) { return }
             appendAppLog("nb.log", "[Voice] Claude unreachable, phrase parser used")
         }
@@ -1847,6 +1864,21 @@ extension IslandWindowController {
         if case .unknown = intent, let ask = runner.askIfIncomplete(transcript) {
             result = ask
             askedBack = true
+        }
+
+        // Sesión 25: con JESLY como proveedor del chat, lo desconocido
+        // va al chat JESLY (no al modelo local). En turno fresco
+        // (tras «Oye JESLY») primero se confirma lo oído; en
+        // conversación, directo al chat. Las acciones locales (música,
+        // pills, apps) ya se resolvieron con el parser arriba, así que
+        // esto solo toca preguntas. Si JESLY no respondió, cae al
+        // modelo local de abajo.
+        if case .unknown = intent, !askedBack, AppState.shared.chatProvider == .jesly {
+            if !isInConversation {
+                speakThenListen(JeslyVoiceBridge.shared.beginConfirmation(for: transcript))
+                return
+            }
+            if await handleWithJesly(transcript) { return }
         }
 
         // If unknown, try VoiceBrain (macOS 26 + Apple Intelligence) with streaming TTS.
@@ -2114,6 +2146,94 @@ extension IslandWindowController {
         return true
     }
 
+    /// One turn with JESLY (sesión 25): espejo de `handleWithClaude`
+    /// para el proveedor JESLY — el transcript va al chat JESLY y la
+    /// respuesta se habla limpia de markdown. False cuando el servidor
+    /// no respondió (el llamador cae al modelo local o avisa).
+    @MainActor
+    private func handleWithJesly(_ transcript: String) async -> Bool {
+        VoiceCaptionManager.shared.setUserLine(transcript)
+        // A stale "finished speaking" handler must not reopen the mic during the wait.
+        VoiceSpeaker.shared.onDidFinish = nil
+        let t0 = Date()
+        guard let reply = await JeslyVoiceBridge.shared.askJesly(transcript), !reply.isEmpty else {
+            return false
+        }
+        appendAppLog("nb.log", "[Voice] JESLY turn \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
+        let text = JeslyVoiceBridge.stripMarkdown(reply)
+        VoiceTranscriptHistory.shared.record(transcript: transcript, note: text, origin: .brain)
+        consecutiveFailures = 0
+        // Turno manual: el intercambio va también al historial del chat.
+        if let (agentId, folderId) = JeslyVoiceBridge.shared.takeMicTapContext() {
+            AppState.shared.appendChatReply(ChatMessage(role: .user, content: transcript), fromAgent: agentId, folder: folderId)
+            AppState.shared.appendChatReply(ChatMessage(role: .assistant, content: text), fromAgent: agentId, folder: folderId)
+        }
+        VoiceCaptionManager.shared.appendResponse(text)
+        let result = VoiceActionResult(outcome: .success, message: text)
+        AppState.shared.voiceResult = result
+        speakAndContinueConversation(result)
+        return true
+    }
+
+    /// Habla `text` (limpio de markdown) y, al terminar, abre una
+    /// escucha directa para la respuesta. Mismo patrón que la rama de
+    /// pregunta de `handleVoiceCommand`. Lo usa la confirmación de
+    /// JESLY («Te entendí… ¿Es eso?» / «Dímelo otra vez»).
+    @MainActor
+    private func speakThenListen(_ text: String) {
+        let clean = JeslyVoiceBridge.stripMarkdown(text)
+        VoiceCaptionManager.shared.appendResponse(clean)
+        let speaker = VoiceSpeaker.shared
+        if VoiceSettings.speakEnabled {
+            AppState.shared.voiceSubState = .speaking
+            speaker.speak(clean, locale: VoiceSettings.answerLocale)
+            speaker.onDidFinish = {
+                Task { @MainActor in
+                    VoiceEngine.shared.startListeningDirectly(firstWordTimeout: Self.answerWait(5.0))
+                }
+            }
+        } else {
+            VoiceEngine.shared.startListeningDirectly(firstWordTimeout: Self.answerWait(5.0))
+        }
+    }
+
+    /// Respuesta oída mientras se confirmaba («¿Te entendí bien?»)
+    /// o se esperaba la pregunta nueva tras un «no».
+    @MainActor
+    private func handleJeslyConfirmation(_ transcript: String) async {
+        await runJeslyConfirmationStep(JeslyVoiceBridge.shared.step(for: transcript))
+    }
+
+    /// Silencio mientras se confirmaba: cuenta como respuesta no
+    /// clara (re-pregunta o aviso final, mismo tope de 2).
+    @MainActor
+    private func handleJeslyConfirmationSilence() async {
+        await runJeslyConfirmationStep(JeslyVoiceBridge.shared.stepForSilence())
+    }
+
+    @MainActor
+    private func runJeslyConfirmationStep(_ step: JeslyVoiceBridge.ConfirmationStep) async {
+        switch step {
+        case .none:
+            closeVoiceTurn()
+        case .proceed(let question):
+            if !(await handleWithJesly(question)) {
+                // JESLY no respondió: avisar y cerrar, sin inventar.
+                let result = VoiceActionResult(outcome: .failure, message: "No pude hablar con JESLY. Inténtalo de nuevo.")
+                VoiceCaptionManager.shared.appendResponse(result.message)
+                AppState.shared.voiceResult = result
+                speakAndContinueConversation(result)
+            }
+        case .confirm(let prompt), .reask(let prompt):
+            speakThenListen(prompt)
+        case .giveUp(let message):
+            let result = VoiceActionResult(outcome: .success, message: message)
+            VoiceCaptionManager.shared.appendResponse(result.message)
+            AppState.shared.voiceResult = result
+            speakAndContinueConversation(result)
+        }
+    }
+
     /// A file dropped on the notch while the voice email card is open: it becomes the
     /// attachment, and Coucou says so.
     @MainActor
@@ -2177,6 +2297,9 @@ extension IslandWindowController {
         isInConversation = false
         consecutiveFailures = 0
         hasSpokenPasCompris = false
+        // Sesión 25: red de seguridad del micrófono manual (los turnos
+        // que no llegaron a `handleWithJesly` no dejan el contexto colgando).
+        JeslyVoiceBridge.shared.clearMicTurn()
         VoiceEngine.shared.endConversation()
         VoiceCaptionManager.shared.endConversation()
         scheduleVoiceDismiss(delay: 0.3)

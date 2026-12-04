@@ -21,11 +21,11 @@ enum WakePhrase {
     /// preserving the original casing and punctuation of the command portion.
     ///
     /// Accepted patterns (case-insensitive, after phonetic normalisation):
-    /// - "ok coucou" and variants: "okay coucou", "ok cuckoo", "ok kuku", "ok cou cou" …
-    /// - "hey coucou"
+    /// - "oye jesly" and variants: "oye jesse", "oye jess", "oye jessica", "oye jessie", "oye jesli", "oye yesly" …
+    /// - "hey jesly" / "hey jesse"
     ///
-    /// Word-boundary search means "euh ok coucou add" matches and returns "add".
-    /// Standalone "coucou" never matches (no preceding "ok"/"hey").
+    /// Word-boundary search means "oye jesly, pon música" matches and returns "pon música".
+    /// Standalone "jesly" never matches (no preceding "oye"/"hey").
     static func split(_ raw: String) -> SplitResult {
         // Split original into whitespace-separated tokens (punctuation stays attached to words)
         let originalWords = raw.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
@@ -35,12 +35,18 @@ enum WakePhrase {
         let normWords = originalWords.map(normWord)
 
         // Wake phrase patterns (normalised).
-        // "ok cou cou" handled as a 3-token pattern in case the STT splits it.
+        // Wake phrase patterns (normalised). Sesión 25: «Oye JESLY»
+        // con sus variantes (las mismas del detector Vosk).
         let patterns: [[String]] = [
-            ["ok",  "coucou"],
-            ["ok",  "cou", "cou"],
-            ["hey", "coucou"],
-            ["hey", "cou", "cou"],
+            ["oye", "jesly"],
+            ["oye", "jesse"],
+            ["oye", "jess"],
+            ["oye", "jessica"],
+            ["oye", "jessie"],
+            ["oye", "jesli"],
+            ["oye", "yesly"],
+            ["hey", "jesly"],
+            ["hey", "jesse"],
         ]
 
         // Find LAST occurrence of any pattern
@@ -86,11 +92,18 @@ enum WakePhrase {
     /// Normalise a single word token for wake-phrase matching.
     private static func normWord(_ w: String) -> String {
         var t = normalise(w)
+        // Sesión 25: las formas en que el reconocedor oye «Jesly»
+        // (las mismas variantes del detector Vosk del demonio, más
+        // «yesly»). Se normalizan ANTES de comparar, igual que
+        // «cuckoo» → «coucou» hacía antes. Orden: las largas primero,
+        // para que «jessica» no se convierta en «jeslyica».
         t = t
-            .replacingOccurrences(of: "cuckoo", with: "coucou")
-            .replacingOccurrences(of: "kuku",   with: "coucou")
-            .replacingOccurrences(of: "kucou",  with: "coucou")
-            .replacingOccurrences(of: "okay",   with: "ok")
+            .replacingOccurrences(of: "jessica", with: "jesly")
+            .replacingOccurrences(of: "jessie",  with: "jesly")
+            .replacingOccurrences(of: "jesse",   with: "jesly")
+            .replacingOccurrences(of: "jesli",   with: "jesly")
+            .replacingOccurrences(of: "yesly",   with: "jesly")
+            .replacingOccurrences(of: "jess",    with: "jesly")
         return t
     }
 }

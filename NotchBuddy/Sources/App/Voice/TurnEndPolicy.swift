@@ -29,6 +29,8 @@ enum TurnEndPolicy {
     static let conversationEndPhrases: Set<String> = [
         "merci", "c est bon", "c'est bon", "that s all", "that's all", "stop",
         "laisse tomber", "annule", "annuler", "cancel", "never mind", "bye", "au revoir",
+        // Sesión 25: español (las entradas van normalizadas, como «c est bon»).
+        "eso es todo", "nada más", "nada mas", "gracias", "adiós", "adios", "chao",
     ]
 
     // Words that suggest the utterance is mid-thought and should get extra silence.

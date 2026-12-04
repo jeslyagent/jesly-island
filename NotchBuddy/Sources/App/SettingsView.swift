@@ -1530,7 +1530,7 @@ struct SettingsView: View {
     #if !APPSTORE
     @State private var voicePermissionsGranted: Bool = false
     @ObservedObject private var voiceEngine = VoiceEngine.shared
-    @AppStorage("voiceLanguage")       private var voiceLanguage: String = "en"
+    @AppStorage("voiceLanguage")       private var voiceLanguage: String = "es"
     @AppStorage("voiceListenLanguage") private var listenLanguage: String = "auto"
     @AppStorage("voiceTTSEngine")      private var ttsEngine: String = "system"
     @AppStorage("voiceElevenGender")   private var elevenGender: String = "female"
@@ -1542,10 +1542,19 @@ struct SettingsView: View {
     @State private var elevenKeySaved: Bool = KeychainStore.shared.get(ElevenLabsTTS.keyName) != nil
 
     private func speakVoiceSample() {
-        let en = voiceLanguage != "fr"
-        VoiceSpeaker.shared.speak(en ? "Hi, I'm Coucou. Say OK Coucou whenever you need me."
-                                     : "Salut, c'est Coucou. Dis OK Coucou quand tu as besoin de moi.",
-                                  locale: Locale(identifier: en ? "en-US" : "fr-FR"))
+        // Sesión 25: la muestra habla en el idioma de respuesta; en
+        // español dice JESLY (el fork), no Coucou.
+        switch voiceLanguage {
+        case "es":
+            VoiceSpeaker.shared.speak("Hola, soy JESLY. Di Oye JESLY cuando me necesites.",
+                                      locale: Locale(identifier: "es-ES"))
+        case "fr":
+            VoiceSpeaker.shared.speak("Salut, c'est Coucou. Dis OK Coucou quand tu as besoin de moi.",
+                                      locale: Locale(identifier: "fr-FR"))
+        default:
+            VoiceSpeaker.shared.speak("Hi, I'm Coucou. Say OK Coucou whenever you need me.",
+                                      locale: Locale(identifier: "en-US"))
+        }
     }
 
     @ViewBuilder private var voiceSection: some View {
@@ -1554,7 +1563,7 @@ struct SettingsView: View {
 
         // Claude is Coucou's brain: no model, language or feature switches any more,
         // only the wake word, the Anthropic key it needs, and Coucou's voice.
-        GroupBox(String(localized: "«\u{202F}OK Coucou\u{202F}» — voice wake word")) {
+        GroupBox(String(localized: "«\u{202F}Oye JESLY\u{202F}» — voice wake word")) {
             VStack(alignment: .leading, spacing: 10) {
                 Toggle(String(localized: "Enable voice command"), isOn: $voiceEngine.isEnabled)
                     .disabled(!voicePermissionsGranted && !voiceEngine.isEnabled)
@@ -1617,17 +1626,24 @@ struct SettingsView: View {
                         .frame(width: 130, alignment: .leading)
                     Picker(String(localized: "voice.listen-language"), selection: $listenLanguage) {
                         Text(String(localized: "voice.lang-auto")).tag("auto")
+                        Text(verbatim: "Español").tag("es")
                         Text(verbatim: "Français").tag("fr")
                         Text(verbatim: "English").tag("en")
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
                     .frame(maxWidth: 260)
+                    .onChange(of: listenLanguage) { _, _ in
+                        // Sesión 25: el reconocedor arranca en el idioma
+                        // nuevo (si no, seguiría escuchando en el viejo).
+                        VoiceEngine.shared.reloadLanguage()
+                    }
                 }
                 HStack(spacing: 10) {
                     Text(String(localized: "voice.language"))
                         .frame(width: 130, alignment: .leading)
                     Picker(String(localized: "voice.language"), selection: $voiceLanguage) {
+                        Text(verbatim: "Español").tag("es")
                         Text(verbatim: "Français").tag("fr")
                         Text(verbatim: "English").tag("en")
                     }
@@ -1700,7 +1716,7 @@ struct SettingsView: View {
                                })
                         .frame(maxWidth: 180)
                     }
-                    let current = VoiceSpeaker.macVoiceName(for: Locale(identifier: voiceLanguage == "fr" ? "fr-FR" : "en-US"),
+                    let current = VoiceSpeaker.macVoiceName(for: VoiceSettings.answerLocale,
                                                             gender: elevenGender)
                     Text(String(format: String(localized: "voice.mac-voice-current %@"), current))
                         .font(.system(size: 11))

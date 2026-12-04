@@ -1422,15 +1422,13 @@ struct PromptView: View {
 
     @State private var dictation = MacDictation()
 
-    // Fase 7, sesión 5: voz unificada — el demonio "Oye JESLY"
-    // (voice) y el micrófono manual (talker), como en la vista
-    // separada (retirada en la sesión 6). El talker se observa aparte: sus cambios de
-    // fase (grabando / pensando / hablando) no llegan a la vista
-    // solo con observar el store. `jeslyAnswering` es la guarda de
-    // `micTapped` de la vista separada: impide un segundo toque
-    // mientras la respuesta de voz está en vuelo.
-    @ObservedObject private var voice = JeslyVoiceStore.shared
-    @ObservedObject private var talker = JeslyVoiceStore.shared.talker
+    // Sesión 25: voz con JESLY por el motor integrado — el punto
+    // «Oye JESLY» y el micrófono manual leen el puente
+    // (`JeslyVoiceBridge`: estado real del motor). El sondeo al
+    // demonio y el `VoiceTalker` (STT del servidor) ya no se usan
+    // desde esta vista; el demonio sigue en pie en el servidor hasta
+    // que la voz nueva esté verificada en vivo.
+    @ObservedObject private var voiceBridge = JeslyVoiceBridge.shared
     // Fase 7, sesión 10: se observa el store de agentes propios
     // para que el chip "Agente: <nombre>" siga los toggles de
     // Ajustes (Mostrar/Funciona) sin esperar otro redibujo.
@@ -1438,7 +1436,6 @@ struct PromptView: View {
     // Fase 8: se observa el store de carpetas enlazadas para que
     // el chip de la carpeta activa siga los cambios de Ajustes.
     @ObservedObject private var codeFolders = JeslyCodeFoldersStore.shared
-    @State private var jeslyAnswering = false
     @State private var creatingJeslyCodeProposal = false
 
     var body: some View {
@@ -1607,17 +1604,17 @@ struct PromptView: View {
                         .buttonStyle(.plain)
                         .help("Carpeta activa de Jesly Code: toca para cambiar")
                     }
-                    // Fase 7, sesión 5 (sesión 16): indicador del
-                    // demonio "Oye JESLY", solo con proveedor JESLY
-                    // — el estado va solo en el punto (verde cuando
-                    // escucha, rojo cuando no), sin texto de estado:
-                    // el «Escucha en pausa» se quitó por pedirlo JC
-                    // para ahorrar espacio. El sondeo ya arranca en
-                    // AppDelegate.
+                    // Sesión 25: indicador del motor integrado
+                    // «Oye JESLY», solo con proveedor JESLY — el estado
+                    // va solo en el punto (verde cuando el motor está
+                    // arriba esperando la frase, rojo cuando no), sin
+                    // texto de estado. Antes era el sondeo al demonio
+                    // cada 5 s; el demonio sigue en pie hasta que la
+                    // voz nueva esté verificada en vivo.
                     if state.chatProvider == .jesly {
                         HStack(spacing: 5) {
                             Circle()
-                                .fill(Color(hex: voice.wakeStatus.listening ? "#34C759" : "#FF3B30"))
+                                .fill(Color(hex: voiceBridge.engineListening ? "#34C759" : "#FF3B30"))
                                 .frame(width: 5, height: 5)
                             Text("Oye JESLY")
                                 .font(.system(size: 10.5, weight: .semibold))
@@ -1673,12 +1670,11 @@ struct PromptView: View {
                         .padding(.horizontal, 10)
                 }
 
-                // Fase 7, sesión 5: estado del modo voz manual con
-                // JESLY (como en la vista separada): grabando, pensando,
-                // hablando o error. Solo con JESLY; con otro
-                // proveedor el micrófono es el dictado nativo y no
-                // hay estado que mostrar.
-                if state.chatProvider == .jesly && talker.phase != .idle {
+                // Sesión 25: estado del turno de voz manual con
+                // JESLY (motor integrado): escuchando o hablando.
+                // Solo con JESLY; con otro proveedor el micrófono es
+                // el dictado nativo y no hay estado que mostrar.
+                if state.chatProvider == .jesly && voiceBridge.micActive {
                     Text(jeslyVoiceStatusText)
                         .font(.system(size: 11.5))
                         .foregroundStyle(Color(hex: "#8E939C"))
@@ -1745,21 +1741,18 @@ struct PromptView: View {
                         .help(state.jeslyResearchMode ? "Investigando en la web: toca para volver al chat" : "Investigar en la web (con fuentes)")
                     }
 
-                    // Fase 7, sesión 5: micrófono según proveedor.
-                    // Con JESLY, ciclo completo de voz (VoiceTalker:
-                    // grabar → transcribir → chat → hablar, con
-                    // interrupción), como en la vista separada. Con otro
-                    // proveedor, el dictado nativo de siempre, sin
-                    // tocar su camino (ni su menú de idioma).
+                    // Sesión 25: micrófono según proveedor. Con JESLY,
+                    // escucha directa del motor integrado (VoiceEngine):
+                    // el transcript llega por .voiceFinished a
+                    // handleVoiceCommand y la respuesta se habla ahí.
+                    // Con otro proveedor, el dictado nativo de siempre,
+                    // sin tocar su camino (ni su menú de idioma).
                     if state.chatProvider == .jesly {
                         Button(action: jeslyMicTapped) {
                             Group {
-                                switch talker.phase {
-                                case .thinking:
-                                    ProgressView().controlSize(.small)
-                                case .speaking:
+                                if voiceBridge.micActive && !voiceBridge.engineListening {
                                     Image(systemName: "stop.fill")
-                                default:
+                                } else {
                                     Image(systemName: "mic.fill")
                                 }
                             }
@@ -1771,7 +1764,6 @@ struct PromptView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(jeslyAnswering || talker.phase == .thinking)
                         .help(jeslyMicHelp)
                     } else {
                         // Dictate instead of typing (on-device speech recognition when available)
@@ -1878,44 +1870,34 @@ struct PromptView: View {
     // MARK: - Voz con JESLY (Fase 7, sesión 5)
 
     private var micIsRecording: Bool {
-        if case .recording = talker.phase { return true }
-        return false
+        voiceBridge.micActive && voiceBridge.engineListening
     }
 
-    /// Texto del estado del modo voz, en español y sin jerga
-    /// (como el de la vista separada).
+    /// Texto del estado del modo voz, en español y sin jerga.
     private var jeslyVoiceStatusText: String {
-        switch talker.phase {
-        case .recording: return "Escuchando… toca el micrófono para terminar."
-        case .thinking: return "Pensando…"
-        case .speaking: return "Hablando… toca ■ para interrumpir."
-        case .error(let message): return message
-        case .idle: return ""
+        if voiceBridge.engineListening {
+            return "Escuchando… toca el micrófono para cancelar."
         }
+        return "Hablando… toca ■ para interrumpir."
     }
 
     private var jeslyMicHelp: String {
-        switch talker.phase {
-        case .recording: return "Terminar y enviar a JESLY"
-        case .speaking: return "Interrumpir a JESLY"
-        case .thinking: return "JESLY está pensando…"
-        case .error(let message): return message
-        case .idle: return "Hablar con JESLY"
+        if voiceBridge.micActive {
+            return voiceBridge.engineListening ? "Cancelar la escucha" : "Interrumpir a JESLY"
         }
+        return "Hablar con JESLY"
     }
 
-    /// Micrófono con JESLY: espejo del de la vista separada
-    /// (retirada en la sesión 6), pero el intercambio de voz va
-    /// al historial del chat nativo (`state.chatHistory`), no al
-    /// del chat separado. Sin modelo en la respuesta (el talker
-    /// solo guarda el texto), como en la vista separada. El
-    /// proveedor es el del chat unificado
-    /// (`AppState.jeslyChatProvider`).
+    /// Micrófono con JESLY: escucha directa del motor integrado
+    /// (sesión 25; antes era el STT del servidor vía `VoiceTalker`).
+    /// El transcript llega por `.voiceFinished` a
+    /// `handleVoiceCommand` y la respuesta se habla ahí; si el turno
+    /// empezó con el micrófono, el intercambio va también al
+    /// historial del chat nativo (`state.chatHistory`). El proveedor
+    /// es el del chat unificado (`AppState.jeslyChatProvider`).
     private func jeslyMicTapped() {
-        // Fase 7, sesión 10: con un agente apagado, el micrófono
-        // no graba — mismo aviso que al enviar por texto (el ciclo
-        // de voz llama al chat directo y no pasa por `chatJesly`,
-        // así que la guarda va aquí, no en el talker).
+        // Sesión 10: con un agente apagado, el micrófono no graba —
+        // mismo aviso que al enviar por texto.
         if let agent = state.activeCustomAgent, !agent.funciona {
             state.chatHistory.append(ChatMessage(
                 role: .assistant,
@@ -1924,37 +1906,21 @@ struct PromptView: View {
             state.saveActiveAgentHistory()
             return
         }
-        switch talker.phase {
-        case .idle, .error:
-            // Fase 7, sesión 10: el `trabajo` del agente activo va
-            // como system del ciclo de voz, igual que en el chat.
-            // Fase 8: con Jesly Code, el system es el prompt fijo
-            // de código con SU carpeta activa.
-            JeslyVoiceStore.shared.prepareTalker(provider: state.jeslyChatProvider, system: state.activeAgentSystemPrompt)
-            talker.startListening()
-        case .recording:
-            jeslyAnswering = true
-            // Sesión 13: contexto capturado al parar de grabar
-            // (antes del await): la respuesta de voz tarda ~46-50 s
-            // y JC puede cambiar de agente mientras tanto. El
-            // intercambio entero (lo oído + la respuesta) va donde
-            // preguntó, no al activo ahora.
-            let askedAgentId = state.activeCustomAgentId
-            let askedFolderId = state.activeCodeFolderId
-            Task {
-                await talker.stopListeningAndAnswer()
-                jeslyAnswering = false
-                // Como en la vista separada: solo si se oyó algo
-                // y hubo respuesta.
-                if !talker.lastHeard.isEmpty, !talker.lastReply.isEmpty {
-                    state.appendChatReply(ChatMessage(role: .user, content: talker.lastHeard), fromAgent: askedAgentId, folder: askedFolderId)
-                    state.appendChatReply(ChatMessage(role: .assistant, content: talker.lastReply), fromAgent: askedAgentId, folder: askedFolderId)
-                }
-            }
-        case .thinking:
-            break
-        case .speaking:
-            talker.interrupt()
+        if voiceBridge.micActive {
+            // Turno manual en curso: cortar la escucha o la respuesta.
+            voiceBridge.stopMicListen()
+            return
+        }
+        // Sesión 13: contexto capturado al empezar a escuchar (la
+        // respuesta tarda y JC puede cambiar de agente mientras tanto).
+        // El intercambio entero (lo oído + la respuesta) va donde
+        // preguntó, no al activo ahora.
+        if !voiceBridge.startMicListen(agentId: state.activeCustomAgentId, folderId: state.activeCodeFolderId) {
+            state.chatHistory.append(ChatMessage(
+                role: .assistant,
+                content: "La voz no está disponible: actívala en Ajustes → Voice y concede el micrófono."
+            ))
+            state.saveActiveAgentHistory()
         }
     }
 

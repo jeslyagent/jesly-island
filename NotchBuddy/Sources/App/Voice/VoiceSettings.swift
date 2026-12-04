@@ -35,14 +35,21 @@ enum VoiceSettings {
         set { UserDefaults.standard.set(newValue, forKey: captionEnabledKey) }
     }
 
-    /// Language Coucou ANSWERS in: "en" (default) or "fr".
+    /// Language Coucou ANSWERS in: "es" (default, sesión 25: el
+    /// fork es de JESLY y JC habla español), "en" or "fr".
     static var language: String {
-        get { UserDefaults.standard.string(forKey: "voiceLanguage") ?? "en" }
+        get { UserDefaults.standard.string(forKey: "voiceLanguage") ?? "es" }
         set { UserDefaults.standard.set(newValue, forKey: "voiceLanguage") }
     }
-    static var answerLocale: Locale { Locale(identifier: language == "fr" ? "fr-FR" : "en-US") }
+    static var answerLocale: Locale {
+        switch language {
+        case "fr": return Locale(identifier: "fr-FR")
+        case "es": return Locale(identifier: "es-ES")
+        default:   return Locale(identifier: "en-US")
+        }
+    }
 
-    /// Language Coucou LISTENS to: "auto" (the Mac's dictation language, default), "en" or "fr".
+    /// Language Coucou LISTENS to: "auto" (the Mac's dictation language, default), "en", "fr" or "es" (sesión 25).
     /// Independent from the answer language: speak French, hear English.
     static var listenLanguage: String {
         get { UserDefaults.standard.string(forKey: "voiceListenLanguage") ?? "auto" }
@@ -87,7 +94,7 @@ enum VoiceSettings {
     }
 
     /// Claude is Coucou's brain (the user's Anthropic API key): what I say after
-    /// "OK Coucou" goes to Claude, which acts with Coucou's tools and searches the web.
+    /// "Oye JESLY" goes to Claude, which acts with Coucou's tools and searches the web.
     /// Off by default: my words leave the Mac only once this is turned on.
     static var claudeBrainEnabled: Bool {
         get { UserDefaults.standard.bool(forKey: "voiceClaudeBrain") }

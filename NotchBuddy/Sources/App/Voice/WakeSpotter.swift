@@ -4,7 +4,7 @@ import Speech
 
 // MARK: - WakeSpotter
 //
-// Runs a single SFSpeechRecognizer window to detect the "OK Coucou" wake phrase,
+// Runs a single SFSpeechRecognizer window to detect the "Oye JESLY" wake phrase (sesión 25: antes "OK Coucou"),
 // then switches to command mode in the same recognition session so words spoken
 // immediately after the wake phrase are not lost.
 //
