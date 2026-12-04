@@ -21,8 +21,9 @@ enum WakePhrase {
     /// preserving the original casing and punctuation of the command portion.
     ///
     /// Accepted patterns (case-insensitive, after phonetic normalisation):
-    /// - "oye jesly" and variants: "oye jesse", "oye jess", "oye jessica", "oye jessie", "oye jesli", "oye yesly", "oye leslie", "oye lesly" …
+    /// - "oye jesly" and variants: "oye jesse", "oye jess", "oye jessica", "oye jessie", "oye jesli", "oye yesly", "oye leslie", "oye lesly", "oye jessy", "oye coco" …
     /// - "hey jesly" / "hey jesse" / "hey leslie" / "hey lesly"
+    /// - "ok jesly" (cubre "ok coucou", que respondía antes de la sesión 25)
     ///
     /// Word-boundary search means "oye jesly, pon música" matches and returns "pon música".
     /// Standalone "jesly" never matches (no preceding "oye"/"hey").
@@ -57,6 +58,7 @@ enum WakePhrase {
             ["hey", "lesley"],
             ["hey", "lesli"],
             ["hey", "leslee"],
+            ["ok", "jesly"],
         ]
 
         // Find LAST occurrence of any pattern
@@ -100,27 +102,26 @@ enum WakePhrase {
     // MARK: - Private
 
     /// Normalise a single word token for wake-phrase matching.
+    /// Comparación por PALABRA EXACTA (diccionario), nunca por
+    /// subcadena: el `replacingOccurrences` anterior convertía
+    /// «jessy» en «jeslyy» y «jessi» en «jeslyi», que no casan con
+    /// ningún patrón y la llamada se perdía en silencio (log
+    /// 2026-12-04 18:14-18:15: VAD y spotter sanos, 2 palabras por
+    /// llamada, ningún wake). Sesión 25 fix 2026-12-04: JC lo
+    /// pronuncia «Leslie» y además llama a la app «Coco» («OK
+    /// Coucou» respondía antes) — «coco»/«coucou» y sus variantes
+    /// fonéticas también se normalizan a «jesly», y «ok» vale como
+    /// introductor igual que «oye»/«hey».
     private static func normWord(_ w: String) -> String {
-        var t = normalise(w)
-        // Sesión 25: las formas en que el reconocedor oye «Jesly»
-        // (las mismas variantes del detector Vosk del demonio, más
-        // «yesly»). Sesión 25 fix 2026-12-04: JC lo pronuncia
-        // «Leslie» y el reconocedor lo transcribe así — «leslie» y
-        // «lesly» también se normalizan a «jesly». Orden: las
-        // largas primero, para que «jessica» no se convierta en
-        // «jeslyica».
-        t = t
-            .replacingOccurrences(of: "jessica", with: "jesly")
-            .replacingOccurrences(of: "jessie",  with: "jesly")
-            .replacingOccurrences(of: "jesse",   with: "jesly")
-            .replacingOccurrences(of: "jesli",   with: "jesly")
-            .replacingOccurrences(of: "yesly",   with: "jesly")
-            .replacingOccurrences(of: "leslie",  with: "jesly")
-            .replacingOccurrences(of: "lesley",  with: "jesly")
-            .replacingOccurrences(of: "leslee",  with: "jesly")
-            .replacingOccurrences(of: "lesli",   with: "jesly")
-            .replacingOccurrences(of: "lesly",   with: "jesly")
-            .replacingOccurrences(of: "jess",    with: "jesly")
-        return t
+        let t = normalise(w)
+        switch t {
+        case "jessica", "jessie", "jesse", "jesli", "yesly",
+             "leslie", "lesley", "leslee", "lesli", "lesly",
+             "jess", "jessy", "jessi",
+             "coco", "coucou", "cuckoo", "kuku", "kucou", "koukou":
+            return "jesly"
+        default:
+            return t
+        }
     }
 }
