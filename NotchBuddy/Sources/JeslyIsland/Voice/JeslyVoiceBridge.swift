@@ -99,6 +99,13 @@ enum JeslySpeechText {
 final class JeslyVoiceBridge: ObservableObject {
     static let shared = JeslyVoiceBridge()
 
+    /// Atajo al limpiador de markdown (`JeslySpeechText`): las dos
+    /// llamadas del controlador usan este nombre (fix de build
+    /// 2026-12-04: `stripMarkdown` vivía solo en `JeslySpeechText`).
+    static func stripMarkdown(_ text: String) -> String {
+        JeslySpeechText.stripMarkdown(text)
+    }
+
     /// Respuesta a «¿Te entendí bien?» (porte de `cycle.py`).
     enum ConfirmationAnswer { case yes, no, unclear }
 
