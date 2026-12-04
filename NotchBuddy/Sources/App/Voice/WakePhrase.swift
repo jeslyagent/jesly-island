@@ -21,8 +21,8 @@ enum WakePhrase {
     /// preserving the original casing and punctuation of the command portion.
     ///
     /// Accepted patterns (case-insensitive, after phonetic normalisation):
-    /// - "oye jesly" and variants: "oye jesse", "oye jess", "oye jessica", "oye jessie", "oye jesli", "oye yesly" …
-    /// - "hey jesly" / "hey jesse"
+    /// - "oye jesly" and variants: "oye jesse", "oye jess", "oye jessica", "oye jessie", "oye jesli", "oye yesly", "oye leslie", "oye lesly" …
+    /// - "hey jesly" / "hey jesse" / "hey leslie" / "hey lesly"
     ///
     /// Word-boundary search means "oye jesly, pon música" matches and returns "pon música".
     /// Standalone "jesly" never matches (no preceding "oye"/"hey").
@@ -45,8 +45,12 @@ enum WakePhrase {
             ["oye", "jessie"],
             ["oye", "jesli"],
             ["oye", "yesly"],
+            ["oye", "leslie"],
+            ["oye", "lesly"],
             ["hey", "jesly"],
             ["hey", "jesse"],
+            ["hey", "leslie"],
+            ["hey", "lesly"],
         ]
 
         // Find LAST occurrence of any pattern
@@ -94,15 +98,19 @@ enum WakePhrase {
         var t = normalise(w)
         // Sesión 25: las formas en que el reconocedor oye «Jesly»
         // (las mismas variantes del detector Vosk del demonio, más
-        // «yesly»). Se normalizan ANTES de comparar, igual que
-        // «cuckoo» → «coucou» hacía antes. Orden: las largas primero,
-        // para que «jessica» no se convierta en «jeslyica».
+        // «yesly»). Sesión 25 fix 2026-12-04: JC lo pronuncia
+        // «Leslie» y el reconocedor lo transcribe así — «leslie» y
+        // «lesly» también se normalizan a «jesly». Orden: las
+        // largas primero, para que «jessica» no se convierta en
+        // «jeslyica».
         t = t
             .replacingOccurrences(of: "jessica", with: "jesly")
             .replacingOccurrences(of: "jessie",  with: "jesly")
             .replacingOccurrences(of: "jesse",   with: "jesly")
             .replacingOccurrences(of: "jesli",   with: "jesly")
             .replacingOccurrences(of: "yesly",   with: "jesly")
+            .replacingOccurrences(of: "leslie",  with: "jesly")
+            .replacingOccurrences(of: "lesly",   with: "jesly")
             .replacingOccurrences(of: "jess",    with: "jesly")
         return t
     }
