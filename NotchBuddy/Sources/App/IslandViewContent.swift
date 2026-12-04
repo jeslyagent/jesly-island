@@ -13,6 +13,7 @@ struct IslandViewContent: View {
         case .approval:  ApprovalView(state: state)
         case .jeslyProposal: JeslyProposalView()
         case .jeslySession:  JeslySessionView()
+        case .messengers:    JeslyMessengersView()
         case .question:  QuestionView(state: state)
         case .error:     ErrorView(state: state)
         case .finished:  FinishedView(state: state)

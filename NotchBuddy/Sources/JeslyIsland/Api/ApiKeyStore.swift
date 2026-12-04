@@ -26,8 +26,30 @@ public enum ApiKeyStore {
     public static let service = "com.jesly.island"
     public static let account = "jesly-api-key"
 
+    /// Cuenta del llavero de la clave API de un mensajero (sesión
+    /// 24): una por mensajero, con su alcance en la API de su web.
+    /// La clave nunca se guarda en UserDefaults ni se registra.
+    public static func messengerAccount(id: String) -> String {
+        "messenger-api-key-\(id)"
+    }
+
+    /// Clave API guardada de un mensajero (nil si no tiene).
+    public static func messengerKey(id: String) -> String? {
+        readFromKeychain(account: messengerAccount(id: id))
+    }
+
+    /// Guarda la clave API de un mensajero en el llavero.
+    public static func saveMessengerKey(_ key: String, id: String) -> Bool {
+        saveToKeychain(account: messengerAccount(id: id), key: key)
+    }
+
+    /// Borra la clave API de un mensajero del llavero.
+    public static func deleteMessengerKey(id: String) {
+        deleteFromKeychain(account: messengerAccount(id: id))
+    }
+
     public static func read() -> String? {
-        if let fromKeychain = readFromKeychain(), !fromKeychain.isEmpty {
+        if let fromKeychain = readFromKeychain(account: account), !fromKeychain.isEmpty {
             return fromKeychain
         }
         let fromEnv = ProcessInfo.processInfo.environment["JESLY_API_KEY"]?
@@ -36,6 +58,14 @@ public enum ApiKeyStore {
     }
 
     public static func save(_ key: String) -> Bool {
+        saveToKeychain(account: account, key: key)
+    }
+
+    public static func delete() {
+        deleteFromKeychain(account: account)
+    }
+
+    private static func saveToKeychain(account: String, key: String) -> Bool {
         let data = Data(key.utf8)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -49,7 +79,7 @@ public enum ApiKeyStore {
         return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
     }
 
-    public static func delete() {
+    private static func deleteFromKeychain(account: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -58,7 +88,7 @@ public enum ApiKeyStore {
         SecItemDelete(query as CFDictionary)
     }
 
-    private static func readFromKeychain() -> String? {
+    private static func readFromKeychain(account: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

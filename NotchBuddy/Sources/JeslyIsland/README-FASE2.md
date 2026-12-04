@@ -3516,3 +3516,42 @@ Reporte JC: el demonio responde por voz pero el punto del chip se queda rojo. Ca
 5. No se duerme abierta: con la isla expandida, 5 min después sigue despierta.
 6. El error manda: con un error encima (override `.error`), la isla no se duerme ni se despierta por inactividad.
 7. Regresión: estados, emotes (toque, «gracias», lupa), baile con música.
+
+## §55 — Sesión 24: Mensajeros por API (2026-12-04)
+
+**Qué pidió JC:** una pestaña nueva en la isla, «Mensajeros», al lado de casita / chat / + / terminal. Cada mensajero se crea con un encargo específico y hace pedidos dentro de la web que JC quiera (p. ej. registrar una venta en Infinite Smells). Decisión de JC (2026-12-04): en vez de permisos sueltos o sesiones de login en la isla, cada web habilita SU propia API y el mensajero la llama; LOS PERMISOS VIVEN EN LA API (la web decide qué puede hacer cada clave).
+
+**Diseño:** un mensajero es un perfil guardado: nombre, web (nombre + `apiBase`, la URL completa del endpoint de mensajeros), encargo (instrucciones en palabras de JC) y esquema (texto con las acciones del sitio y sus campos). La clave API va en el llavero (`ApiKeyStore`, cuenta `messenger-api-key-<id>`), nunca en UserDefaults, en código, en docs ni en el chat. La isla no valida el alcance (lo hace la API); solo guarda la clave y la manda como Bearer.
+
+**REGLA DE SEGURIDAD (lección C-01 de la auditoría de Infinite Smells del 2026-12-04, donde una clave maestra en el código permitía borrar todo):** nunca clave maestra ni clave que salte el tenant; cada clave tiene alcance (p. ej. solo registrar ventas en el negocio de JC, nunca borrar, nunca leer otros negocios).
+
+**Run v1:** JC escribe el pedido en palabras en el chat del mensajero → se manda al chat JESLY con system prompt = encargo + esquema + reglas (responder SOLO con `{"accion": "...", "parametros": {...}}` cuando el pedido esté completo; si falta un dato, preguntar en texto normal, sin inventar nada) → JESLY devuelve la acción JSON → la isla hace `POST {apiBase}` con `Authorization: Bearer <clave>` y cuerpo `{accion, parametros}` → muestra el recibo (`{ok: true, recibo}`) o el error (`{ok: false, error}`). Si la web todavía no tiene su API (ninguna la tiene hoy), el run termina con un mensaje claro («esta web todavía no tiene su API de mensajeros») y muestra la acción JSON que habría enviado, para depurar el encargo sin ejecutar nada. Sin clave, mismo mensaje con el paso para pegarla en Ajustes. Mensajero en pausa: el run se bloquea con aviso, sin llamar a JESLY ni a la API. Un run por mensajero a la vez.
+
+**Contrato API v1 (lo que la tienda debe implementar):**
+- `POST {apiBase}` (la web elige el path; el piloto propone `/api/mensajeros`), `Content-Type: application/json`, `Authorization: Bearer <clave>`, cuerpo `{"accion": "<nombre>", "parametros": {...}}`.
+- Respuesta 200 `{"ok": true, "recibo": {...}}` (el recibo es libre: lo que la acción devuelve) o `{"ok": false, "error": "..."}`. HTTP no-2xx o no-JSON = error que la isla muestra tal cual.
+- Cada acción define sus campos y su alcance en el esquema del mensajero; la API es la autoridad: una clave solo hace lo que su alcance permite (una acción fuera de alcance responde `ok: false`). Nunca clave maestra, nunca cross-tenant.
+- Piloto — `registrar_venta` (Infinite Smells): campos `cliente` (texto), `productos` (lista de `{nombre, cantidad, precio}`), `total` (número, RD$), `pago` (texto: efectivo, transferencia o tarjeta). Alcance: solo registrar ventas en el negocio de JC. Nunca borrar ni modificar ventas, nunca leer otros negocios.
+
+**La API de Infinite Smells NO se construye en esta sesión:** vive en el repo de la tienda y ese trabajo está en plena remediación de la auditoría (el modelo de permisos se está rehaciendo ahora); la tienda la implementa encima del modelo remediado siguiendo este contrato. La sesión deja la isla lista para llamarla.
+
+**Archivos (3 nuevos + 6 tocados):**
+- Nuevos: `JeslyIsland/JeslyMessengersStore.swift` (modelo `JeslyMessenger`, store en UserDefaults + historial de runs por mensajero + run v1 + system prompt + parse de la acción JSON), `JeslyIsland/Api/JeslyMessengerClient.swift` (POST con Bearer + parse de `{ok, recibo}`), `JeslyIsland/Views/JeslyMessengersViews.swift` (pestaña: lista + chat de run; Ajustes: CRUD + editor con clave en SecureField).
+- `JeslyIsland/Api/ApiKeyStore.swift`: claves por mensajero (`messengerKey` / `saveMessengerKey` / `deleteMessengerKey`, cuenta `messenger-api-key-<id>`); las funciones de la clave JESLY usan los mismos helpers privados.
+- `CoucouKit/IslandTypes.swift`: `IslandView.messengers` + layout (330, como la tarjeta de sesión).
+- `App/IslandRootView.swift`: `TabButton` «paperplane.fill» → `.messengers` (siempre visible, junto a casita/chat/+); `.messengers` en `isTall` (vista alta y flexible como el chat).
+- `App/IslandViewContent.swift`: `case .messengers` en el despacho.
+- `App/AppDelegate.swift`: `JeslyMessengersStore.shared.start()` (siembra el piloto).
+- `App/SettingsView.swift`: GroupBox «Mensajeros» tras «Carpetas enlazadas» (`.settingsAnchor("jesly.messengers")`).
+- Piloto sembrado una vez: «Ventas Smells» (Infinite Smells, `https://infinite-smells-gmss.vercel.app/api/mensajeros`, encargo y esquema de `registrar_venta`).
+
+**Verificación en local (sin compilar):** balance 0 con escáner Swift-aware en los 9 archivos Swift; greps: claves por mensajero solo por llavero (0 `print` de claves, 0 claves en UserDefaults/docs); `.messengers` en tab, `isTall`, despacho y layout; `ChatRole` con `.user`/`.assistant`; los 3 switches sobre `IslandView` con `default` no se rompen con el caso nuevo. No se afirma que compila: solo la Mac lo confirma.
+
+**Verificación en vivo (JC, tras pull + build).** Reinstalar con el ciclo de siempre.
+1. Pestaña: el icono de avión de papel aparece junto a casita/chat/+ y abre la lista con «Ventas Smells» ya sembrado.
+2. Clave: en Ajustes → Mensajeros → Ventas Smells, pegar una clave de prueba → «Clave guardada»; la clave no se ve en ningún sitio (ni en el campo, que queda vacío, ni en logs).
+3. Run sin API: escribir «registra una venta de 2 perfumes a María por RD$3,500 en efectivo» → JESLY pregunta lo que falte o devuelve la acción; como la tienda aún no tiene su API, el mensaje dice claro que falta la API y muestra el JSON que habría enviado.
+4. Pausar/borrar: apagar «Funciona» → el run se bloquea con aviso; borrar pide confirmación y borra mensajero + historial + clave.
+5. Historial: runs de Ventas Smells quedan guardados al cambiar de mensajero y al relanzar.
+6. End-to-end con la tienda: PENDIENTE de que Infinite Smells construya su API según este contrato (encima del modelo remediado); cuando exista, el mismo run tiene que devolver el recibo real.
+7. Regresión: las demás pestañas, el chat general y los agentes no cambian.

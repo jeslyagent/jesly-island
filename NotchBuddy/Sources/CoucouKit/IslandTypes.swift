@@ -20,6 +20,7 @@ enum IslandView: String, CaseIterable {
     case launch       // a new Claude Code session: a prompt, a project, and the terminal opens (GitHub build)
     case jeslyProposal // JESLY (Fase 3): tarjeta Propuesta/Permiso — la decisión vale para el task id exacto, sin hook
     case jeslySession // JESLY (Fase 3, sesión 3): tarjeta de sesión en vivo — pasos reales + diff real del parche, sin hook
+    case messengers // JESLY (sesión 24): pestaña Mensajeros — encargos dentro de una web por su API
 }
 
 // MARK: - Bot State
@@ -282,6 +283,11 @@ enum IslandConst {
         // botY nil = auto-centrado, la altura no rompe botPosition
         // ni islandSize, que devuelve layout.height tal cual.)
         .jeslySession:  ViewLayout(height: 330, botX: 62,  botY: nil, botDiameter: 56, agentMode: .column),
+        // JESLY (sesión 24): pestaña Mensajeros — lista + chat de run.
+        // Como el chat (.prompt), es vista alta y flexible (ver
+        // `isTall` en IslandRootView); 330 da sitio a la lista, el
+        // historial y el campo de pedido.
+        .messengers:  ViewLayout(height: 330, botX: 62,  botY: nil, botDiameter: 56, agentMode: .none),
         .error:     ViewLayout(height: 160, botX: 62,  botY: nil, botDiameter: 58, agentMode: .column),
         .finished:  ViewLayout(height: 160, botX: 62,  botY: nil, botDiameter: 58, agentMode: .column),
         .confused:  ViewLayout(height: 160, botX: 76,  botY: nil, botDiameter: 66, agentMode: .column),

@@ -12,6 +12,8 @@ struct SettingsView: View {
     @ObservedObject private var jeslyCustomAgentsStore = JeslyCustomAgentsStore.shared
     // JESLY (Fase 8): carpetas enlazadas de Jesly Code.
     @ObservedObject private var jeslyCodeFoldersStore = JeslyCodeFoldersStore.shared
+    // JESLY (sesión 24): mensajeros por API.
+    @ObservedObject private var jeslyMessengersStore = JeslyMessengersStore.shared
     @State private var apiKey: String = KeychainStore.shared.get("anthropic-api-key") ?? ""
     // JESLY (Fase 3): la clave se lee del llavero al abrir Ajustes; el
     // SecureField la oculta y solo se guarda con el botón Guardar.
@@ -830,6 +832,14 @@ struct SettingsView: View {
         GroupBox("Carpetas enlazadas") {
             JeslyCodeFoldersView(store: jeslyCodeFoldersStore)
         }
+        /// Mensajeros por API (sesión 24): cada mensajero ejecuta
+        /// encargos dentro de una web llamando a su API; los
+        /// permisos viven en la API de la web (cada clave con su
+        /// alcance), nunca en la isla. La clave va al llavero.
+        GroupBox("Mensajeros") {
+            JeslyMessengersSettingsView(store: jeslyMessengersStore)
+        }
+            .settingsAnchor("jesly.messengers")
     }
 
     // MARK: - Agents section
