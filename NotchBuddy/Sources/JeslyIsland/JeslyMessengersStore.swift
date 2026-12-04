@@ -288,7 +288,13 @@ final class JeslyMessengersStore: ObservableObject {
             return
         }
         do {
-            let receipt = try await JeslyMessengerClient.post(apiBase: messenger.apiBase, key: key, action: action.name, parameters: action.parameters)
+            // El cuerpo se serializa aquí (síncrono): `Data` sí es
+            // Sendable y puede cruzar el `await`; el diccionario
+            // `[String: Any]` no (Swift 6, fix de build 2026-12-04).
+            let body = try JSONSerialization.data(
+                withJSONObject: ["accion": action.name, "parametros": action.parameters]
+            )
+            let receipt = try await JeslyMessengerClient.post(apiBase: messenger.apiBase, key: key, body: body)
             appendHistory(ChatMessage(role: .assistant, content: "Acción «\(action.name)» ejecutada. Recibo:\n\(Self.renderReceipt(receipt))"), for: messenger.id)
         } catch {
             appendHistory(ChatMessage(role: .assistant, content: "La API respondió con un error: \(error.localizedDescription)"), for: messenger.id)

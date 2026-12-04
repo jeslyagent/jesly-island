@@ -28,9 +28,12 @@ enum JeslyMessengerClient {
         }
     }
 
-    /// Llama a la API de mensajeros de la web. Devuelve el `recibo`
+    /// Llama a la API de mensajeros de la web. Recibe el cuerpo JSON
+    /// ya serializado (`Data`, Sendable): el diccionario
+    /// `[String: Any]` de la acción no puede cruzar el `await`
+    /// (Swift 6, fix de build 2026-12-04). Devuelve el `recibo`
     /// tal cual (`ok: true`); con `ok: false` o HTTP no-2xx lanza.
-    static func post(apiBase: String, key: String, action: String, parameters: [String: Any]) async throws -> Any {
+    static func post(apiBase: String, key: String, body: Data) async throws -> Any {
         guard let url = URL(string: apiBase) else {
             throw MessengerError.badURL(apiBase)
         }
@@ -39,9 +42,7 @@ enum JeslyMessengerClient {
         request.timeoutInterval = 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try JSONSerialization.data(
-            withJSONObject: ["accion": action, "parametros": parameters]
-        )
+        request.httpBody = body
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
